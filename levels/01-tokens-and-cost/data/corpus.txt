@@ -1,0 +1,9 @@
+The model does not read words. It reads tokens. A token is a chunk of bytes that showed up often enough in the training data to earn its own number. Common words become one token. Rare words get split into pieces. The engineer who understands this can predict cost, latency, and failure before the first request is sent.
+
+Every request has a price. The price depends on how many tokens go in and how many tokens come out. Output tokens usually cost more than input tokens, because the model has to generate them one at a time. Input tokens that were seen recently can be cached, and cached tokens cost much less. The engineer who understands caching can cut a bill in half without changing the product.
+
+A chat is not one request. A chat is many requests, and each request sends the whole conversation again. The first turn is cheap. The tenth turn carries the nine turns before it. The cost of a long chat grows faster than the number of turns, and the engineer who forgets this gets a surprise at the end of the month.
+
+The tokenizer learns its pieces from data. It starts with single bytes. It counts which pairs of pieces appear next to each other most often. It merges the most common pair into a new piece, and then it counts again. After enough merges, the common words of the training data become single pieces, and the rare words stay split. A tokenizer trained mostly on English is good at English. It is not as good at other languages, and the people who speak those languages pay for it in tokens.
+
+The engineer reads the logs. The logs show the tokens in, the tokens out, the cached tokens, and the cost. When the cost goes up, the logs say why. The engineer who reads the logs finds the cause. The engineer who guesses finds an excuse.

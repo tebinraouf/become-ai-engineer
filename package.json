@@ -1,0 +1,15 @@
+{
+  "name": "become-ai-engineer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A learn-by-fixing program to become AI Engineer fluent.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "eval": "node scripts/eval.ts",
+    "test": "node --test \"levels/**/*.test.ts\""
+  },
+  "license": "MIT"
+}
