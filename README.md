@@ -25,7 +25,8 @@ npm run studio     # → http://localhost:4242
 
 A local, zero-dependency web app that makes the loop interactive:
 
-- **Live evals.** Keep it open beside your editor. Every save re-runs the evals, and tests flip green in front of you.
+- **Code tab.** A full editor (CodeMirror) beside the live eval list, so you don't need VS Code. Click a failing test to jump to the function it's testing. **⌘/Ctrl+S** saves and re-runs the evals, and tests flip green in front of you. VS Code still works if you prefer it: edits made there show up live in the Studio.
+- **Scratchpad.** Run snippets against your own code (`bpe.train(...)`, `cost.requestCost(...)`) with **⌘/Ctrl+Enter**. Predict the output, then run it.
 - **Hint ladder.** Hints unlock one tier at a time. Opening a tier-3 hint marks the level *assisted*.
 - **Explain back and postmortem editors** with live preview. They save straight to the Markdown files in the repo.
 - **Drill mode.** A 45-minute incident clock, the drill's evals, and the postmortem, all on one screen.

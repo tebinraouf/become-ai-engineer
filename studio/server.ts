@@ -2,6 +2,10 @@
 // A local, zero-dependency web app: live evals as you edit, hints, explain-back, drills, and a tutor.
 // Run: npm run studio  →  http://localhost:4242
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
+import { rmSync } from "node:fs";
 import { readFileSync, writeFileSync, existsSync, readdirSync, watch } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -143,14 +147,48 @@ function levelInfo(id: string) {
   };
 }
 
-function learnerCode(dir: string): string {
+/** Code files the learner works on: src/*.ts and the drill's analyze.ts. Paths are relative to the level. */
+function codeFiles(dir: string): string[] {
   const files: string[] = [];
   const srcDir = join(dir, "src");
   if (existsSync(srcDir)) {
-    for (const f of readdirSync(srcDir)) if (f.endsWith(".ts")) files.push(join("src", f));
+    for (const f of readdirSync(srcDir).sort()) if (f.endsWith(".ts") && !f.endsWith(".test.ts")) files.push(`src/${f}`);
   }
   if (existsSync(join(dir, "drill/analyze.ts"))) files.push("drill/analyze.ts");
-  return files.map((f) => `--- ${f} ---\n${readFileSync(join(dir, f), "utf8")}`).join("\n\n");
+  return files;
+}
+
+function learnerCode(dir: string): string {
+  return codeFiles(dir).map((f) => `--- ${f} ---\n${readFileSync(join(dir, f), "utf8")}`).join("\n\n");
+}
+
+/** Run a snippet with the level's modules pre-imported, in a child process with a timeout. */
+function runScratch(dir: string, code: string): Promise<{ output: string; ok: boolean; ms: number }> {
+  const imports = codeFiles(dir)
+    .map((f) => `import * as ${f.split("/").pop()!.replace(/\.ts$/, "").replace(/\W/g, "_")} from ${JSON.stringify(pathToFileURL(join(dir, f)).href)};`)
+    .join("\n");
+  const file = join(tmpdir(), `bae-scratch-${process.pid}-${Date.now()}.ts`);
+  writeFileSync(file, `${imports}\nconst LEVEL_DIR = ${JSON.stringify(dir)};\n${code}\n`);
+  const started = Date.now();
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [file], { cwd: dir });
+    let output = "";
+    child.stdout.on("data", (d) => (output += d));
+    child.stderr.on("data", (d) => (output += d));
+    const timer = setTimeout(() => {
+      child.kill();
+      output += "\n⏱ Stopped after 5 seconds.";
+    }, 5000);
+    child.on("close", (exitCode) => {
+      clearTimeout(timer);
+      rmSync(file, { force: true });
+      resolve({
+        output: output.replaceAll(pathToFileURL(file).href, "scratch.ts").replaceAll(file, "scratch.ts").slice(0, 20_000),
+        ok: exitCode === 0,
+        ms: Date.now() - started,
+      });
+    });
+  });
 }
 
 // ---------- live results (SSE) ----------
@@ -297,6 +335,11 @@ const server = createServer(async (req, res) => {
       return res.end(readFileSync(join(ROOT, "studio/index.html")));
     }
 
+    if (url.pathname === "/vendor/codemirror.js") {
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "max-age=86400" });
+      return res.end(readFileSync(join(ROOT, "studio/vendor/codemirror.js")));
+    }
+
     if (url.pathname === "/api/events") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
       res.write(`data: ${JSON.stringify({ type: "hello" })}\n\n`);
@@ -347,6 +390,26 @@ const server = createServer(async (req, res) => {
           writeFileSync(path, content);
           return json(res, 200, { ok: true });
         }
+      }
+
+      if (action === "code") {
+        const files = codeFiles(dir);
+        if (req.method === "GET") {
+          return json(res, 200, { files: files.map((path) => ({ path, content: readFileSync(join(dir, path), "utf8") })) });
+        }
+        if (req.method === "PUT") {
+          const { path, content } = JSON.parse(await body(req));
+          if (!files.includes(path)) return json(res, 403, { error: "Not an editable file" });
+          if (typeof content !== "string") return json(res, 400, { error: "content must be a string" });
+          writeFileSync(join(dir, path), content); // the watcher re-runs the evals
+          return json(res, 200, { ok: true });
+        }
+      }
+
+      if (action === "scratch" && req.method === "POST") {
+        const { code } = JSON.parse(await body(req));
+        if (typeof code !== "string") return json(res, 400, { error: "code must be a string" });
+        return json(res, 200, await runScratch(dir, code));
       }
 
       if (action === "hint" && req.method === "POST") {

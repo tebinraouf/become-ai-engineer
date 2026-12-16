@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Studio · Become an AI Engineer</title>
+<script src="/vendor/codemirror.js"></script>
 <style>
   :root {
     --bg: #0d0f12;
@@ -177,6 +178,46 @@
   .celebrate .big { font: 700 44px var(--mono); color: var(--green); }
 
   .empty { color: var(--muted); padding: 30px 0; }
+
+  /* ---- Code workspace ---- */
+  .view.wide { padding: 16px 18px 18px; overflow: hidden; display: flex; }
+  .view.wide .view-inner { max-width: none; flex: 1; display: flex; min-height: 0; }
+  .ws { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; min-height: 0; }
+  .ed-col { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .ftabs { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  .ftab { background: none; border: 1px solid transparent; border-radius: 7px; padding: 5px 11px; font: 12.5px var(--mono); color: var(--muted); }
+  .ftab:hover { color: var(--text); }
+  .ftab.on { background: var(--panel); border-color: var(--line); color: var(--text); }
+  .ftab .dirty { color: var(--amber); margin-left: 4px; }
+  .ed-status { font: 12px var(--mono); color: var(--faint); margin: 0 10px; }
+  .cm-host { flex: 1; min-height: 0; overflow: hidden; }
+  .cm-host .cm-editor { height: 100%; font-size: 13px; }
+  .cm-host .cm-editor.cm-focused { outline: none; }
+  .cm-host .cm-scroller { font-family: var(--mono); line-height: 1.6; }
+  .cm-jump { background: rgba(255,107,107,.16) !important; }
+  .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  #side-tests { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .pnl { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .pnl-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .pnl-head b { font-size: 13px; }
+  .pnl-head .score { font-size: 16px; }
+  .pnl-head .bigbar { height: 5px; }
+  .tl { list-style: none; margin: 0; padding: 4px 0; }
+  .tl li { padding: 5px 14px; font-size: 12.5px; display: grid; grid-template-columns: 14px 1fr; gap: 8px; cursor: pointer; }
+  .tl li:hover { background: var(--panel-2); }
+  .tl li.ok { color: var(--faint); }
+  .tl li.ok .ic { color: var(--green); }
+  .tl li.fail .ic { color: var(--red); }
+  .tl li .msg { grid-column: 2; display: none; font: 11.5px/1.5 var(--mono); color: #f3b0b0; background: var(--red-dim); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; margin-top: 3px; max-height: 180px; overflow: auto; }
+  .tl li.open .msg { display: block; }
+  .tl li.flip { animation: flip 1.4s ease-out; }
+  .running-chip { font: 11px var(--mono); color: var(--amber); }
+  .scratch { flex: none; }
+  .scratch .cm-host { height: 130px; flex: none; border-bottom: 1px solid var(--line); }
+  .scratch pre { margin: 0; padding: 10px 14px; font: 12px/1.5 var(--mono); white-space: pre-wrap; max-height: 140px; overflow: auto; color: #cfd5de; min-height: 36px; }
+  .scratch pre.err { color: #f3b0b0; }
+  .scratch .muted { color: var(--faint); }
+  @media (max-width: 1100px) { .ws { grid-template-columns: 1fr; } .view.wide { overflow-y: auto; } .ed-col { min-height: 60vh; } }
   @media (max-width: 900px) {
     .body { grid-template-columns: 1fr; } nav { display: none; }
     .editor-wrap { grid-template-columns: 1fr; }
@@ -298,7 +339,7 @@ const state = {
   overview: null,
   levelId: localStorage.getItem("level") ?? "01",
   level: null,
-  tab: localStorage.getItem("tab") ?? "mission",
+  tab: ({ evals: "code" })[localStorage.getItem("tab")] ?? localStorage.getItem("tab") ?? "code",
   results: {},     // "01/core" → result
   running: {},     // "01/core" → bool
   open: new Set(), // expanded failing tests
@@ -307,7 +348,7 @@ const state = {
 
 const TABS = [
   ["mission", "Mission"],
-  ["evals", "Evals"],
+  ["code", "Code"],
   ["hints", "Hints"],
   ["explain", "Explain back"],
   ["drill", "Drill"],
@@ -356,6 +397,7 @@ async function loadLevel(id) {
   state.levelId = id;
   localStorage.setItem("level", id);
   state.level = await api(`/api/level/${id}`);
+  if (code.level !== id) code.files = [];
   renderLadder();
   renderTabs();
   renderView();
@@ -391,7 +433,7 @@ $("#ladder").onclick = (e) => {
 function renderTabs() {
   const failing = ["core", "drill"].reduce((a, s) => a + ((state.results[`${state.levelId}/${s}`]?.tests ?? []).filter((t) => !t.ok).length), 0);
   $("#tabs").innerHTML = TABS.map(([id, label]) => {
-    const count = id === "evals" && failing ? `<span class="count">${failing} failing</span>` : "";
+    const count = id === "code" && failing ? `<span class="count">${failing} failing</span>` : "";
     return `<button class="tab ${state.tab === id ? "on" : ""}" data-tab="${id}">${label}${count}</button>`;
   }).join("");
 }
@@ -410,9 +452,10 @@ function renderView() {
   const L = state.level;
   if (!L) return (v.innerHTML = `<div class="empty">Loading…</div>`);
   clearInterval(state.clockTimer);
+  v.parentElement.classList.toggle("wide", state.tab === "code");
   ({
     mission: () => (v.innerHTML = `<div class="md">${md(L.readme)}</div>`),
-    evals: () => renderEvals(v),
+    code: () => renderCode(v),
     hints: () => renderHints(v),
     explain: () => renderEditor(v, "explain-back", L.explainBack, "Write predictions before you run anything. Then ask the tutor to grade your answers."),
     drill: () => renderDrill(v),
@@ -441,15 +484,6 @@ function suiteCard(suite, title) {
     ${r?.loadError ? `<div class="loaderr">⚠ Couldn't load the test file. Usually a syntax error in your code.\n${esc(r.loadError)}</div>` : ""}
     <ul class="tests">${tests || `<li class="test"><span></span><span class="empty">Not run yet.</span></li>`}</ul>
   </section>`;
-}
-
-function renderEvals(v) {
-  v.innerHTML = `
-    <div class="hint-banner">💡 Keep this open and edit <code>levels/${esc(dirName())}/src/</code> in your editor. Every save re-runs the evals here. Click a failing test to see why.</div>
-    ${suiteCard("core", "Core evals")}`;
-}
-function dirName() {
-  return state.level?.dir ?? state.levelId;
 }
 
 document.addEventListener("click", async (e) => {
@@ -573,6 +607,190 @@ function refreshSuites() {
   }
 }
 
+
+// ---------- Code workspace ----------
+const SCRATCH_DEFAULT = `// Scratchpad: run snippets against YOUR code. ⌘/Ctrl+Enter to run.
+// Every file in the level is already imported by name: bpe, cost, analyze.
+
+console.log(bpe.toBytes("سڵاو"));
+console.log(bpe.train("aaabdaaabac", 259).merges);
+`;
+const code = { level: null, files: [], states: new Map(), saved: new Map(), active: null, view: null, scratch: null, out: null };
+
+async function loadCode() {
+  if (code.level === state.levelId && code.files.length) return;
+  const { files } = await api(`/api/level/${state.levelId}/code`);
+  code.level = state.levelId;
+  code.files = files.map((f) => f.path);
+  code.states.clear();
+  code.saved.clear();
+  for (const f of files) { code.saved.set(f.path, f.content); code.states.set(f.path, newState(f.content)); }
+  code.active = code.files.includes(code.active) ? code.active : code.files[0];
+}
+
+function newState(doc) {
+  return CM.EditorState.create({
+    doc,
+    extensions: [
+      CM.basicSetup,
+      CM.javascript({ typescript: true }),
+      CM.oneDark,
+      CM.Prec.highest(CM.keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (saveActive(), true) }])),
+      CM.EditorView.updateListener.of((u) => { if (u.docChanged) renderFileTabs(); }),
+    ],
+  });
+}
+
+const isDirty = (path) => {
+  const st = path === code.active && code.view ? code.view.state : code.states.get(path);
+  return st && st.doc.toString() !== code.saved.get(path);
+};
+
+function renderFileTabs() {
+  const el = $("#ftabs-files");
+  if (!el) return;
+  el.innerHTML = code.files.map((p) => `<button class="ftab ${p === code.active ? "on" : ""}" data-file="${esc(p)}">${esc(p.split("/").pop())}${isDirty(p) ? `<span class="dirty">●</span>` : ""}</button>`).join("");
+}
+
+function openFile(path) {
+  if (code.view && code.active) code.states.set(code.active, code.view.state);
+  code.active = path;
+  code.view.setState(code.states.get(path));
+  renderFileTabs();
+}
+
+async function saveActive() {
+  const path = code.active;
+  const content = code.view.state.doc.toString();
+  $("#ed-status").textContent = "saving…";
+  try {
+    await api(`/api/level/${state.levelId}/code`, { method: "PUT", body: { path, content } });
+    code.saved.set(path, content);
+    $("#ed-status").textContent = "saved · running evals…";
+    renderFileTabs();
+  } catch (e) { $("#ed-status").textContent = e.message; }
+}
+
+/** Jump to the function a test is about: "mergePair: ..." → export function mergePair */
+function jumpToTest(name) {
+  const fn = name.split(":")[0].trim();
+  if (!/^\w+$/.test(fn)) return false;
+  for (const path of code.files) {
+    const st = path === code.active ? code.view.state : code.states.get(path);
+    const text = st.doc.toString();
+    const idx = text.search(new RegExp(`export (async )?function ${fn}\\b`));
+    if (idx === -1) continue;
+    if (path !== code.active) openFile(path);
+    const line = code.view.state.doc.lineAt(idx);
+    code.view.dispatch({ selection: { anchor: line.from, head: line.to }, effects: CM.EditorView.scrollIntoView(line.from, { y: "start", yMargin: 40 }) });
+    code.view.focus();
+    return true;
+  }
+  return false;
+}
+
+function testList(suite, title) {
+  const key = `${state.levelId}/${suite}`;
+  const r = state.results[key];
+  if (!r && !state.running[key]) return "";
+  const ratio = r?.total ? r.pass / r.total : 0;
+  const tests = [...(r?.tests ?? [])].sort((a, b) => a.ok - b.ok);
+  return `<div class="pnl" data-panel="${suite}">
+    <div class="pnl-head"><b>${title}</b><div class="score">${r ? r.pass : "–"}<small>/${r ? r.total : "–"}</small></div>
+      <div class="bigbar"><i style="width:${Math.round(ratio * 100)}%"></i></div>
+      ${state.running[key] ? `<span class="running-chip">running…</span>` : ""}</div>
+    ${r?.loadError ? `<div class="loaderr">⚠ ${esc(r.loadError)}</div>` : ""}
+    <ul class="tl">${tests.map((t) => {
+      const id = `${key}/${t.name}`;
+      const cls = [t.ok ? "ok" : "fail", state.open.has(id) && "open", state.flipped?.has(id) && "flip"].filter(Boolean).join(" ");
+      return `<li class="${cls}" data-t="${esc(id)}" data-name="${esc(t.name)}"><span class="ic">${t.ok ? "✓" : "✗"}</span><span>${esc(t.name)}</span>${t.ok ? "" : `<div class="msg">${esc(t.message)}</div>`}</li>`;
+    }).join("")}</ul></div>`;
+}
+
+function refreshSide() {
+  const side = $("#side-tests");
+  if (side) side.innerHTML = testList("core", "Core evals") + testList("drill", "Drill evals");
+}
+
+async function renderCode(v) {
+  v.innerHTML = `<div class="empty">Loading code…</div>`;
+  await loadCode();
+  if (state.tab !== "code") return;
+  v.innerHTML = `
+    <div class="ws">
+      <div class="ed-col">
+        <div class="ftabs"><span id="ftabs-files" style="display:flex;gap:2px"></span><span class="spacer"></span>
+          <span class="ed-status" id="ed-status">⌘/Ctrl+S saves and re-runs evals</span>
+          <button class="btn small primary" id="saveBtn">Save &amp; run</button></div>
+        <div class="cm-host" id="cm"></div>
+      </div>
+      <div class="side">
+        <div id="side-tests"></div>
+        <div class="pnl scratch">
+          <div class="pnl-head"><b>Scratchpad</b><span class="spacer"></span><button class="btn small" id="scratchRun">Run ⌘↵</button></div>
+          <div class="cm-host" id="cm-scratch"></div>
+          <pre id="scratch-out" class="muted">Output shows here. Try something before you change code: predict, then run.</pre>
+        </div>
+      </div>
+    </div>`;
+  code.view = new CM.EditorView({ state: code.states.get(code.active), parent: $("#cm") });
+  renderFileTabs();
+  refreshSide();
+
+  const scratchKey = `scratch-${state.levelId}`;
+  code.scratch = new CM.EditorView({
+    parent: $("#cm-scratch"),
+    state: CM.EditorState.create({
+      doc: localStorage.getItem(scratchKey) ?? SCRATCH_DEFAULT,
+      extensions: [
+        CM.basicSetup, CM.javascript({ typescript: true }), CM.oneDark,
+        CM.Prec.highest(CM.keymap.of([{ key: "Mod-Enter", preventDefault: true, run: () => (runScratch(), true) }])),
+        CM.EditorView.updateListener.of((u) => { if (u.docChanged) localStorage.setItem(scratchKey, u.state.doc.toString()); }),
+      ],
+    }),
+  });
+
+  $("#ftabs-files").onclick = (e) => { const b = e.target.closest("[data-file]"); if (b) openFile(b.dataset.file); };
+  $("#saveBtn").onclick = () => saveActive();
+  $("#scratchRun").onclick = () => runScratch();
+  $("#side-tests").onclick = (e) => {
+    const li = e.target.closest("li[data-t]");
+    if (!li || e.target.closest(".msg")) return;
+    if (li.classList.contains("fail")) {
+      state.open.has(li.dataset.t) ? state.open.delete(li.dataset.t) : state.open.add(li.dataset.t);
+      li.classList.toggle("open");
+    }
+    jumpToTest(li.dataset.name);
+  };
+}
+
+async function runScratch() {
+  const out = $("#scratch-out");
+  out.className = "muted";
+  out.textContent = "running…";
+  const unsaved = code.files.filter(isDirty);
+  const r = await api(`/api/level/${state.levelId}/scratch`, { method: "POST", body: { code: code.scratch.state.doc.toString() } });
+  out.className = r.ok ? "" : "err";
+  out.textContent = (r.output.trim() || "(no output: use console.log)") + `\n\n${r.ok ? "✓" : "✗"} ${r.ms} ms` + (unsaved.length ? ` · runs your SAVED code (unsaved: ${unsaved.map((p) => p.split("/").pop()).join(", ")})` : "");
+}
+
+/** A file changed on disk (e.g. you edited it in VS Code). Reload it if you have no unsaved edits. */
+async function onDiskChange(file) {
+  if (code.level !== state.levelId) return;
+  const rel = file.split(/[/\\]/).slice(1).join("/");
+  if (!code.files.includes(rel) || isDirty(rel)) return;
+  const { files } = await api(`/api/level/${state.levelId}/code`);
+  const f = files.find((x) => x.path === rel);
+  if (!f || f.content === code.saved.get(rel)) return;
+  code.saved.set(rel, f.content);
+  if (rel === code.active && code.view) {
+    code.view.dispatch({ changes: { from: 0, to: code.view.state.doc.length, insert: f.content } });
+  } else {
+    code.states.set(rel, newState(f.content));
+  }
+  renderFileTabs();
+}
+
 // ---------- live events ----------
 function connect() {
   const es = new EventSource("/api/events");
@@ -583,11 +801,12 @@ function connect() {
     const key = `${ev.level}/${ev.suite}`;
     if (ev.type === "changed") {
       $("#watchText").textContent = `${ev.file.split(/[/\\]/).pop()} saved → re-running`;
+      onDiskChange(ev.file);
     }
     if (ev.type === "running") {
       state.running[key] = true;
       $("#watchDot").className = "dot busy";
-      if (ev.level === state.levelId) refreshSuites();
+      if (ev.level === state.levelId) { refreshSuites(); refreshSide(); }
     }
     if (ev.type === "results") {
       const prev = state.results[key];
@@ -602,7 +821,10 @@ function connect() {
       }
       if (ev.gained.completed) celebrate("100%", `Level ${ev.level} ${ev.suite} is all green. +50 XP. Next: explain it back.`);
       else if (prev && ev.result.pass < prev.pass) toast(`Regression: ${prev.pass - ev.result.pass} eval(s) broke`);
-      if (ev.level === state.levelId) { refreshSuites(); renderTabs(); }
+      if (ev.level === state.levelId) {
+        refreshSuites(); refreshSide(); renderTabs();
+        if ($("#ed-status")) $("#ed-status").textContent = `${ev.suite}: ${ev.result.pass}/${ev.result.total} passing`;
+      }
       renderLadder();
       setTimeout(() => (state.flipped = new Set()), 1500);
     }
@@ -682,6 +904,8 @@ async function sendChat(text) {
   }
   saveChat();
 }
+
+window.studio = { state, code }; // handy for debugging in dev tools
 
 // ---------- boot ----------
 (async () => {
