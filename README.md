@@ -17,6 +17,21 @@ Every level runs the same loop:
 | **5. Drill** | A timed production incident built on the same concept. | This is the part courses skip and jobs require. |
 | **6. Ship it** | Make something small and public from the level. | Visible progress, every level. |
 
+## The Studio
+
+```bash
+npm run studio     # → http://localhost:4242
+```
+
+A local, zero-dependency web app that makes the loop interactive:
+
+- **Live evals.** Keep it open beside your editor. Every save re-runs the evals, and tests flip green in front of you.
+- **Hint ladder.** Hints unlock one tier at a time. Opening a tier-3 hint marks the level *assisted*.
+- **Explain back and postmortem editors** with live preview. They save straight to the Markdown files in the repo.
+- **Drill mode.** A 45-minute incident clock, the drill's evals, and the postmortem, all on one screen.
+- **Tutor panel** (optional). Start with `ANTHROPIC_API_KEY=… npm run studio`. It sees your code, your eval results and the hints you've opened, and it follows the same rules as the tutor below. Set `TUTOR_MODEL` to change the model.
+- **XP and streaks.** XP is awarded the first time each eval passes, and finishing a suite earns a bonus. Progress is saved in `progress.json`; commit it.
+
 ## The tutor
 
 Open this repo in Claude Code (or any coding agent that reads `AGENTS.md`). The agent becomes a **Socratic tutor**. It asks questions, gives hints in tiers, and won't write your solution. You can still ask it anything, but it's set up to make you think, not to do the work for you.
@@ -30,6 +45,7 @@ Any hint past tier 2 gets your level marked **assisted** on the scoreboard. That
 git clone https://github.com/tebinraouf/become-ai-engineer
 cd become-ai-engineer
 npm run eval -- 01        # watch it fail
+npm run studio            # or do it in the browser
 ```
 
 Then open `levels/01-tokens-and-cost/README.md`.

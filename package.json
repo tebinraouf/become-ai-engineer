@@ -9,6 +9,7 @@
   },
   "scripts": {
     "eval": "node scripts/eval.ts",
+    "studio": "node studio/server.ts",
     "test": "node --test \"levels/**/*.test.ts\""
   },
   "license": "MIT"

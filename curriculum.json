@@ -1,0 +1,12 @@
+[
+  { "id": "01", "title": "Tokens & cost", "blurb": "BPE tokenizer + cost model" },
+  { "id": "02", "title": "Prompting as code", "blurb": "Versioned prompts + regression evals" },
+  { "id": "03", "title": "Structured output", "blurb": "Schemas + repair loops" },
+  { "id": "04", "title": "Embeddings & search", "blurb": "Vector search from scratch" },
+  { "id": "05", "title": "RAG that works", "blurb": "Fix a broken pipeline" },
+  { "id": "06", "title": "The agent loop", "blurb": "Tool calling, no framework" },
+  { "id": "07", "title": "MCP", "blurb": "Your own MCP server" },
+  { "id": "08", "title": "Evals & observability", "blurb": "Harness + tracing" },
+  { "id": "09", "title": "Security", "blurb": "Prompt-injection red team" },
+  { "id": "10", "title": "Fine-tuning", "blurb": "LoRA on a small model" }
+]

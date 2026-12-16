@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Studio · Become an AI Engineer</title>
+<style>
+  :root {
+    --bg: #0d0f12;
+    --panel: #14171c;
+    --panel-2: #1a1e25;
+    --line: #262b34;
+    --text: #e6e8eb;
+    --muted: #8b93a1;
+    --faint: #5b6270;
+    --green: #3ddc97;
+    --green-dim: #173a2d;
+    --red: #ff6b6b;
+    --red-dim: #3a1c1f;
+    --amber: #ffc857;
+    --amber-dim: #3a3019;
+    --accent: #7aa2ff;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: var(--accent); }
+
+  .app { display: grid; grid-template-rows: 52px 1fr; height: 100vh; }
+  .app.tutor-open { grid-template-columns: 1fr 380px; }
+  header {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
+    padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  .logo { font-family: var(--mono); font-weight: 600; letter-spacing: -0.02em; }
+  .logo span { color: var(--green); }
+  .watch { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.live { background: var(--green); box-shadow: 0 0 0 0 rgba(61,220,151,.6); animation: pulse 2s infinite; }
+  .dot.busy { background: var(--amber); }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(61,220,151,0); } 100% { box-shadow: 0 0 0 0 rgba(61,220,151,0); } }
+  .spacer { flex: 1; }
+  .stat { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .stat b { color: var(--text); }
+  .btn {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+    transition: border-color .15s, background .15s;
+  }
+  .btn:hover { border-color: #3a414d; }
+  .btn.primary { background: var(--green); color: #06130d; border-color: var(--green); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.small { padding: 3px 9px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  .body { grid-row: 2; grid-column: 1; display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
+  nav { border-right: 1px solid var(--line); padding: 18px 14px; overflow-y: auto; }
+  nav h4 { margin: 0 0 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+  .ladder { list-style: none; margin: 0; padding: 0; position: relative; }
+  .ladder::before { content: ""; position: absolute; left: 21px; top: 14px; bottom: 14px; width: 2px; background: var(--line); }
+  .rung {
+    position: relative; display: flex; gap: 12px; align-items: center; padding: 8px 6px; border-radius: 10px;
+    border: 1px solid transparent;
+  }
+  .rung.ready { cursor: pointer; }
+  .rung.ready:hover { background: var(--panel); }
+  .rung.active { background: var(--panel); border-color: var(--line); }
+  .node {
+    position: relative; z-index: 1; flex: none; width: 32px; height: 32px; border-radius: 50%;
+    display: grid; place-items: center; font: 600 12px var(--mono); background: var(--bg);
+    border: 2px solid var(--line); color: var(--faint);
+  }
+  .rung.ready .node { border-color: var(--accent); color: var(--text); }
+  .rung.done .node { border-color: var(--green); background: var(--green-dim); color: var(--green); }
+  .rung .t { font-weight: 500; }
+  .rung:not(.ready) .t { color: var(--faint); }
+  .rung .b { font-size: 12px; color: var(--faint); }
+  .minibar { height: 3px; background: var(--line); border-radius: 2px; margin-top: 5px; overflow: hidden; }
+  .minibar i { display: block; height: 100%; background: var(--green); transition: width .4s; }
+
+  main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .tabs { display: flex; gap: 2px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+  .tab { background: none; border: none; padding: 13px 14px 11px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tab:hover { color: var(--text); }
+  .tab.on { color: var(--text); border-bottom-color: var(--green); }
+  .tab .count { font: 11px var(--mono); margin-left: 6px; padding: 1px 6px; border-radius: 9px; background: var(--panel-2); color: var(--muted); }
+  .view { flex: 1; overflow-y: auto; padding: 26px 30px 60px; }
+  .view-inner { max-width: 860px; }
+
+  .md h1 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 14px; }
+  .md h2 { font-size: 18px; margin: 30px 0 10px; }
+  .md blockquote { margin: 16px 0; padding: 10px 16px; border-left: 3px solid var(--green); background: var(--panel); border-radius: 0 8px 8px 0; color: #c7ccd4; }
+  .md code { font: 12.5px var(--mono); background: var(--panel-2); padding: 1px 6px; border-radius: 5px; }
+  .md pre { background: var(--panel); border: 1px solid var(--line); padding: 14px; border-radius: 10px; overflow-x: auto; }
+  .md pre code { background: none; padding: 0; }
+  .md table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 13px; }
+  .md th, .md td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  .md th { background: var(--panel); }
+  .md li.task { list-style: none; margin-left: -20px; }
+  .md hr { border: none; border-top: 1px solid var(--line); margin: 24px 0; }
+  .md details { margin: 8px 0; } .md summary { cursor: pointer; color: var(--muted); }
+
+  .suite { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 18px; overflow: hidden; }
+  .suite-head { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .suite-head h3 { margin: 0; font-size: 15px; }
+  .score { font: 600 22px var(--mono); }
+  .score small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .bigbar { flex: 1; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bigbar i { display: block; height: 100%; background: linear-gradient(90deg, #2fbf83, var(--green)); transition: width .5s cubic-bezier(.2,.8,.2,1); }
+  .tests { list-style: none; margin: 0; padding: 6px 0; }
+  .test { padding: 7px 18px; display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; }
+  .test .ic { font: 13px var(--mono); line-height: 1.55; }
+  .test.ok .ic { color: var(--green); }
+  .test.fail .ic { color: var(--red); }
+  .test .nm { cursor: default; }
+  .test.fail .nm { cursor: pointer; }
+  .test .msg { grid-column: 2; font: 12px/1.5 var(--mono); color: #f3b0b0; background: var(--red-dim); padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; margin-top: 4px; display: none; }
+  .test.open .msg { display: block; }
+  .test.flip { animation: flip 1.4s ease-out; }
+  @keyframes flip { 0% { background: rgba(61,220,151,.35); } 100% { background: transparent; } }
+  .loaderr { margin: 12px 18px; padding: 10px 12px; border-radius: 8px; background: var(--amber-dim); color: var(--amber); font: 12px var(--mono); white-space: pre-wrap; }
+  .hint-banner { display: block; padding: 12px 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); margin-bottom: 20px; font-size: 13px; }
+  .hint-banner code { font: 12px var(--mono); color: var(--text); }
+
+  .topic { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 12px; }
+  .topic-head { display: flex; align-items: center; gap: 10px; }
+  .topic-head h3 { margin: 0; font: 600 14px var(--mono); flex: 1; }
+  .chip { font: 11px var(--mono); padding: 2px 8px; border-radius: 9px; border: 1px solid var(--line); color: var(--faint); }
+  .chip.open { border-color: var(--green); color: var(--green); }
+  .chip.warn { border-color: var(--amber); color: var(--amber); }
+  .reveal { margin-top: 10px; padding: 10px 14px; background: var(--panel-2); border-radius: 8px; }
+  .reveal .tier { font: 11px var(--mono); color: var(--muted); margin-bottom: 4px; }
+
+  .editor-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  textarea {
+    width: 100%; min-height: 62vh; resize: vertical; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 12px; padding: 16px; font: 13px/1.6 var(--mono); outline: none;
+  }
+  textarea:focus { border-color: #3a414d; }
+  .preview { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; max-height: 62vh; overflow-y: auto; }
+  .saved { font: 12px var(--mono); color: var(--faint); }
+  .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+
+  .timer { display: flex; align-items: center; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin-bottom: 22px; }
+  .clock { font: 600 34px var(--mono); letter-spacing: -0.02em; }
+  .clock.over { color: var(--red); }
+  .clock.low { color: var(--amber); }
+
+  .tutor { grid-row: 2; grid-column: 2; border-left: 1px solid var(--line); display: none; flex-direction: column; min-height: 0; background: var(--panel); }
+  .app.tutor-open .tutor { display: flex; }
+  .tutor-head { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  .tutor-head b { flex: 1; }
+  .msgs { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .m { padding: 10px 13px; border-radius: 12px; max-width: 92%; font-size: 13.5px; }
+  .m.user { align-self: flex-end; background: #233049; }
+  .m.assistant { align-self: flex-start; background: var(--panel-2); }
+  .m.assistant p { margin: 0 0 8px; } .m.assistant p:last-child { margin: 0; }
+  .m.sys { align-self: center; color: var(--muted); font-size: 12px; text-align: center; }
+  .quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; }
+  .composer { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .composer textarea { min-height: 42px; height: 42px; border-radius: 10px; padding: 10px 12px; resize: none; font-family: var(--sans); }
+
+  .toast-wrap { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; z-index: 50; pointer-events: none; }
+  .toast { background: var(--panel-2); border: 1px solid var(--line); padding: 9px 16px; border-radius: 10px; font: 13px var(--mono); animation: rise .25s ease-out; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+  .toast.good { border-color: var(--green); color: var(--green); }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; }
+  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: min(440px, 92vw); }
+  .modal h3 { margin: 0 0 8px; }
+  .modal p { color: var(--muted); margin: 0 0 18px; }
+  .modal .row { display: flex; gap: 10px; justify-content: flex-end; }
+
+  .celebrate { position: fixed; inset: 0; display: grid; place-items: center; z-index: 70; background: rgba(13,15,18,.7); animation: rise .3s; }
+  .celebrate .card { text-align: center; background: var(--panel); border: 1px solid var(--green); border-radius: 18px; padding: 34px 44px; }
+  .celebrate .big { font: 700 44px var(--mono); color: var(--green); }
+
+  .empty { color: var(--muted); padding: 30px 0; }
+  @media (max-width: 900px) {
+    .body { grid-template-columns: 1fr; } nav { display: none; }
+    .editor-wrap { grid-template-columns: 1fr; }
+    .app.tutor-open { grid-template-columns: 1fr; } .app.tutor-open .tutor { position: fixed; inset: 52px 0 0 0; z-index: 40; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="logo">become/<span>ai-engineer</span></div>
+    <div class="watch"><span class="dot" id="watchDot"></span><span id="watchText">connecting…</span></div>
+    <div class="spacer"></div>
+    <div class="stat">🔥 <b id="streak">0</b> day streak</div>
+    <div class="stat">⚡ <b id="xp">0</b> XP</div>
+    <button class="btn" id="tutorToggle">Tutor</button>
+  </header>
+
+  <div class="body">
+    <nav>
+      <h4>The ladder</h4>
+      <ul class="ladder" id="ladder"></ul>
+    </nav>
+    <main>
+      <div class="tabs" id="tabs"></div>
+      <div class="view"><div class="view-inner" id="view"></div></div>
+    </main>
+  </div>
+
+  <aside class="tutor">
+    <div class="tutor-head"><b>Tutor</b><span class="chip" id="tutorState">off</span><button class="btn small" id="tutorClear">Clear</button></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="quick" id="quick"></div>
+    <div class="composer">
+      <textarea id="ask" placeholder="Ask, explain your thinking, or say what you tried…"></textarea>
+      <button class="btn primary" id="send">Send</button>
+    </div>
+  </aside>
+</div>
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Tiny Markdown renderer: enough for this repo's docs, no dependencies.
+function inline(s) {
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(esc(c)) - 1}\u0000`);
+  s = esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/(^|\W)_([^_\s][^_]*)_(?!\w)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => `<a href="${/^https?:/.test(u) ? u : "#"}" target="_blank" rel="noopener">${t}</a>`);
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+}
+function md(src) {
+  const lines = String(src ?? "").replace(/\r/g, "").split("\n");
+  const out = [];
+  let i = 0;
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`);
+    } else if (/^#{1,6} /.test(l)) {
+      const n = l.match(/^#+/)[0].length;
+      out.push(`<h${n}>${inline(l.slice(n + 1))}</h${n}>`);
+      i++;
+    } else if (/^\s*(---|\*\*\*)\s*$/.test(l)) {
+      out.push("<hr/>");
+      i++;
+    } else if (/^\s*<\/?(details|summary)/.test(l)) {
+      // Pass hint <details> blocks through, with their Markdown bodies rendered.
+      out.push(l.replace(/<summary>(.*?)<\/summary>/, (_, t) => `<summary>${esc(t)}</summary>`));
+      i++;
+    } else if (/^>/.test(l)) {
+      const buf = [];
+      while (i < lines.length && /^>/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ""));
+      out.push(`<blockquote>${md(buf.join("\n"))}</blockquote>`);
+    } else if (l.includes("|") && isTableSep(lines[i + 1] ?? "")) {
+      const head = cells(l);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(cells(lines[i++]));
+      out.push(`<table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+    } else if (/^\s*([-*]|\d+\.) /.test(l)) {
+      const ordered = /^\s*\d+\./.test(l);
+      const items = [];
+      while (i < lines.length && /^\s*([-*]|\d+\.) /.test(lines[i])) {
+        let item = lines[i++].replace(/^\s*([-*]|\d+\.) /, "");
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*]|\d+\.) /.test(lines[i])) item += " " + lines[i++].trim();
+        const box = item.match(/^\[([ xX])\] /);
+        items.push(box ? `<li class="task"><input type="checkbox" disabled ${box[1] !== " " ? "checked" : ""}/> ${inline(item.slice(4))}</li>` : `<li>${inline(item)}</li>`);
+      }
+      out.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`);
+    } else if (!l.trim()) {
+      i++;
+    } else {
+      const buf = [];
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6} |```|>|\s*([-*]|\d+\.) |\s*<\/?(details|summary))/.test(lines[i]) && !(lines[i].includes("|") && isTableSep(lines[i + 1] ?? ""))) buf.push(lines[i++]);
+      out.push(`<p>${inline(buf.join(" "))}</p>`);
+    }
+  }
+  return out.join("\n");
+}
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { "content-type": "application/json" }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error ?? r.statusText);
+  return data;
+};
+
+const state = {
+  overview: null,
+  levelId: localStorage.getItem("level") ?? "01",
+  level: null,
+  tab: localStorage.getItem("tab") ?? "mission",
+  results: {},     // "01/core" → result
+  running: {},     // "01/core" → bool
+  open: new Set(), // expanded failing tests
+  chat: JSON.parse(localStorage.getItem("chat") ?? "[]"),
+};
+
+const TABS = [
+  ["mission", "Mission"],
+  ["evals", "Evals"],
+  ["hints", "Hints"],
+  ["explain", "Explain back"],
+  ["drill", "Drill"],
+  ["scoreboard", "Scoreboard"],
+];
+
+// ---------- toasts & modals ----------
+function toast(text, good = false) {
+  const el = document.createElement("div");
+  el.className = "toast" + (good ? " good" : "");
+  el.textContent = text;
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), 2800);
+}
+function confirmModal(title, text, okLabel) {
+  return new Promise((resolve) => {
+    const bg = document.createElement("div");
+    bg.className = "modal-bg";
+    bg.innerHTML = `<div class="modal"><h3>${esc(title)}</h3><p>${esc(text)}</p><div class="row"><button class="btn" data-no>Not yet</button><button class="btn primary" data-yes>${esc(okLabel)}</button></div></div>`;
+    document.body.append(bg);
+    bg.onclick = (e) => {
+      if (e.target.matches("[data-yes]")) { bg.remove(); resolve(true); }
+      else if (e.target.matches("[data-no]") || e.target === bg) { bg.remove(); resolve(false); }
+    };
+  });
+}
+function celebrate(title, sub) {
+  const el = document.createElement("div");
+  el.className = "celebrate";
+  el.innerHTML = `<div class="card"><div class="big">${esc(title)}</div><p>${esc(sub)}</p><button class="btn primary">Keep going</button></div>`;
+  el.onclick = () => el.remove();
+  document.body.append(el);
+}
+
+// ---------- data ----------
+async function loadOverview() {
+  state.overview = await api("/api/overview");
+  for (const l of state.overview.levels) for (const [s, r] of Object.entries(l.results)) if (r) state.results[`${l.id}/${s}`] = r;
+  $("#xp").textContent = state.overview.xp;
+  $("#streak").textContent = state.overview.streak;
+  $("#tutorState").textContent = state.overview.tutorAvailable ? "on" : "off";
+  $("#tutorState").className = "chip" + (state.overview.tutorAvailable ? " open" : "");
+  renderLadder();
+}
+async function loadLevel(id) {
+  state.levelId = id;
+  localStorage.setItem("level", id);
+  state.level = await api(`/api/level/${id}`);
+  renderLadder();
+  renderTabs();
+  renderView();
+}
+
+// ---------- ladder ----------
+function levelRatio(id) {
+  const rs = ["core", "drill"].map((s) => state.results[`${id}/${s}`]).filter(Boolean);
+  const pass = rs.reduce((a, r) => a + r.pass, 0), total = rs.reduce((a, r) => a + r.total, 0);
+  return total ? pass / total : 0;
+}
+function renderLadder() {
+  if (!state.overview) return;
+  $("#ladder").innerHTML = state.overview.levels.map((l) => {
+    const ratio = levelRatio(l.id);
+    const done = l.ready && ratio === 1;
+    const cls = ["rung", l.ready && "ready", done && "done", l.id === state.levelId && "active"].filter(Boolean).join(" ");
+    return `<li class="${cls}" data-id="${l.id}">
+      <div class="node">${done ? "✓" : l.id}</div>
+      <div style="flex:1;min-width:0">
+        <div class="t">${esc(l.title)}</div>
+        <div class="b">${l.ready ? esc(l.blurb) : "coming soon"}</div>
+        ${l.ready ? `<div class="minibar"><i style="width:${Math.round(ratio * 100)}%"></i></div>` : ""}
+      </div></li>`;
+  }).join("");
+}
+$("#ladder").onclick = (e) => {
+  const li = e.target.closest(".rung.ready");
+  if (li) loadLevel(li.dataset.id);
+};
+
+// ---------- tabs ----------
+function renderTabs() {
+  const failing = ["core", "drill"].reduce((a, s) => a + ((state.results[`${state.levelId}/${s}`]?.tests ?? []).filter((t) => !t.ok).length), 0);
+  $("#tabs").innerHTML = TABS.map(([id, label]) => {
+    const count = id === "evals" && failing ? `<span class="count">${failing} failing</span>` : "";
+    return `<button class="tab ${state.tab === id ? "on" : ""}" data-tab="${id}">${label}${count}</button>`;
+  }).join("");
+}
+$("#tabs").onclick = (e) => {
+  const b = e.target.closest("[data-tab]");
+  if (!b) return;
+  state.tab = b.dataset.tab;
+  localStorage.setItem("tab", state.tab);
+  renderTabs();
+  renderView();
+};
+
+// ---------- views ----------
+function renderView() {
+  const v = $("#view");
+  const L = state.level;
+  if (!L) return (v.innerHTML = `<div class="empty">Loading…</div>`);
+  clearInterval(state.clockTimer);
+  ({
+    mission: () => (v.innerHTML = `<div class="md">${md(L.readme)}</div>`),
+    evals: () => renderEvals(v),
+    hints: () => renderHints(v),
+    explain: () => renderEditor(v, "explain-back", L.explainBack, "Write predictions before you run anything. Then ask the tutor to grade your answers."),
+    drill: () => renderDrill(v),
+    scoreboard: () => (v.innerHTML = `<div class="md">${md(state.overview?.scoreboard ?? "")}</div>`),
+  })[state.tab]?.();
+}
+
+function suiteCard(suite, title) {
+  const key = `${state.levelId}/${suite}`;
+  const r = state.results[key];
+  const busy = state.running[key];
+  const ratio = r?.total ? r.pass / r.total : 0;
+  const tests = (r?.tests ?? []).map((t) => {
+    const id = `${key}/${t.name}`;
+    const cls = ["test", t.ok ? "ok" : "fail", state.open.has(id) && "open", state.flipped?.has(id) && "flip"].filter(Boolean).join(" ");
+    return `<li class="${cls}" data-test="${esc(id)}"><span class="ic">${t.ok ? "✓" : "✗"}</span><span class="nm">${esc(t.name)}</span>${t.ok ? "" : `<div class="msg">${esc(t.message)}</div>`}</li>`;
+  }).join("");
+  return `<section class="suite">
+    <div class="suite-head">
+      <h3>${title}</h3>
+      <div class="score">${r ? r.pass : "–"}<small>/${r ? r.total : "–"}</small></div>
+      <div class="bigbar"><i style="width:${Math.round(ratio * 100)}%"></i></div>
+      <button class="btn small" data-run="${suite}" ${busy ? "disabled" : ""}>${busy ? "Running…" : "Run"}</button>
+      <button class="btn small" data-record="${suite}" title="Run and add a row to scoreboard.md" ${busy ? "disabled" : ""}>Run &amp; record</button>
+    </div>
+    ${r?.loadError ? `<div class="loaderr">⚠ Couldn't load the test file. Usually a syntax error in your code.\n${esc(r.loadError)}</div>` : ""}
+    <ul class="tests">${tests || `<li class="test"><span></span><span class="empty">Not run yet.</span></li>`}</ul>
+  </section>`;
+}
+
+function renderEvals(v) {
+  v.innerHTML = `
+    <div class="hint-banner">💡 Keep this open and edit <code>levels/${esc(dirName())}/src/</code> in your editor. Every save re-runs the evals here. Click a failing test to see why.</div>
+    ${suiteCard("core", "Core evals")}`;
+}
+function dirName() {
+  return state.level?.dir ?? state.levelId;
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest(".test.fail");
+  if (t && !e.target.closest(".msg")) {
+    const id = t.dataset.test;
+    state.open.has(id) ? state.open.delete(id) : state.open.add(id);
+    t.classList.toggle("open");
+  }
+  const run = e.target.closest("[data-run],[data-record]");
+  if (run) {
+    const suite = run.dataset.run ?? run.dataset.record;
+    const record = !!run.dataset.record;
+    try {
+      await api(`/api/level/${state.levelId}/eval/${suite}${record ? "?record=1" : ""}`, { method: "POST" });
+      if (record) { toast("Recorded to scoreboard.md"); await loadOverview(); }
+    } catch (err) { toast(err.message); }
+  }
+});
+
+function renderHints(v) {
+  const L = state.level;
+  if (!L.hints.length) return (v.innerHTML = `<div class="empty">No hints for this level.</div>`);
+  v.innerHTML = `
+    <div class="hint-banner">Open one hint at a time. Tiers 0–2 nudge you. Tier 3+ hints mark the level <b style="color:var(--amber)">&nbsp;assisted&nbsp;</b>, which is fine as long as you're honest about it.</div>
+    ${L.progress.assisted ? `<div class="hint-banner" style="border-color:var(--amber);color:var(--amber)">This level is marked assisted.</div>` : ""}
+    ${L.hints.map((h) => {
+      const revealedTiers = new Set(h.revealed.map((r) => r.tier));
+      const next = h.tiers.find((t) => !revealedTiers.has(t));
+      return `<div class="topic">
+        <div class="topic-head">
+          <h3>${esc(h.topic)}</h3>
+          ${h.tiers.map((t) => `<span class="chip ${revealedTiers.has(t) ? "open" : t >= 3 ? "warn" : ""}">T${t}</span>`).join("")}
+          ${next !== undefined ? `<button class="btn small" data-hint="${esc(h.topic)}" data-tier="${next}">Reveal tier ${next}</button>` : ""}
+        </div>
+        ${h.revealed.map((r) => `<div class="reveal"><div class="tier">TIER ${r.tier}</div><div class="md">${md(r.body)}</div></div>`).join("")}
+      </div>`;
+    }).join("")}`;
+  v.onclick = async (e) => {
+    const b = e.target.closest("[data-hint]");
+    if (!b) return;
+    const tier = Number(b.dataset.tier);
+    if (tier >= 3 && !(await confirmModal("Reveal a tier 3 hint?", "This marks the level as assisted on your scoreboard. Have you tried the earlier hints and the tutor?", "Reveal"))) return;
+    await api(`/api/level/${state.levelId}/hint`, { method: "POST", body: { topic: b.dataset.hint } });
+    state.level = await api(`/api/level/${state.levelId}`);
+    renderHints(v);
+  };
+}
+
+function renderEditor(v, name, content, help, mount) {
+  const html = `
+    <div class="toolbar"><span style="flex:1;color:var(--muted);font-size:13px">${esc(help)}</span><span class="saved" id="saved-${name}">saved</span></div>
+    <div class="editor-wrap">
+      <textarea id="ed-${name}" spellcheck="true">${esc(content ?? "")}</textarea>
+      <div class="preview md" id="pv-${name}">${md(content)}</div>
+    </div>`;
+  if (mount) mount.innerHTML = html; else v.innerHTML = html;
+  const ed = $(`#ed-${name}`), pv = $(`#pv-${name}`), saved = $(`#saved-${name}`);
+  let t;
+  const save = async () => {
+    await api(`/api/level/${state.levelId}/file/${name}`, { method: "PUT", body: { content: ed.value } });
+    saved.textContent = "saved";
+    if (name === "explain-back") state.level.explainBack = ed.value; else state.level.postmortem = ed.value;
+  };
+  ed.oninput = () => {
+    saved.textContent = "editing…";
+    pv.innerHTML = md(ed.value);
+    clearTimeout(t);
+    t = setTimeout(save, 700);
+  };
+  ed.onkeydown = (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); clearTimeout(t); save(); }
+  };
+}
+
+const DRILL_MINUTES = 45;
+function renderDrill(v) {
+  const L = state.level;
+  if (!L.suites.includes("drill")) return (v.innerHTML = `<div class="empty">This level has no drill yet.</div>`);
+  const started = L.progress.drillStartedAt;
+  v.innerHTML = `
+    <div class="timer">
+      <div class="clock" id="clock">${DRILL_MINUTES}:00</div>
+      <div style="flex:1;color:var(--muted);font-size:13px">${started ? "Incident in progress. Find the evidence before you name a cause." : "Start the clock when you start reading the alert."}</div>
+      ${started ? `<button class="btn small" id="resetClock">Reset</button>` : `<button class="btn primary" id="startClock">Start incident</button>`}
+    </div>
+    <div class="md">${md(L.drillReadme)}</div>
+    <h2 style="font-size:18px;margin:30px 0 12px">Drill evals</h2>
+    ${suiteCard("drill", "Drill evals")}
+    <h2 style="font-size:18px;margin:30px 0 12px">Postmortem</h2>
+    <div id="pm"></div>`;
+  renderEditor(v, "postmortem", L.postmortem, "Every claim needs evidence. Paste outputs from your analysis.", $("#pm"));
+  const tick = () => {
+    const el = $("#clock");
+    if (!el || !started) return;
+    const left = DRILL_MINUTES * 60 - Math.floor((Date.now() - Date.parse(started)) / 1000);
+    const a = Math.abs(left);
+    el.textContent = `${left < 0 ? "+" : ""}${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`;
+    el.className = "clock" + (left < 0 ? " over" : left < 300 ? " low" : "");
+  };
+  tick();
+  state.clockTimer = setInterval(tick, 1000);
+  $("#startClock")?.addEventListener("click", async () => {
+    L.progress.drillStartedAt = (await api(`/api/level/${state.levelId}/drill-timer`, { method: "POST", body: {} })).drillStartedAt;
+    if (state.overview.tutorAvailable) { openTutor(true); sendChat("I'm starting the drill. Be my incident commander: give me the alert."); }
+    renderDrill(v);
+  });
+  $("#resetClock")?.addEventListener("click", async () => {
+    L.progress.drillStartedAt = null;
+    await api(`/api/level/${state.levelId}/drill-timer`, { method: "POST", body: { reset: true } });
+    renderDrill(v);
+  });
+}
+
+// Patch suite cards in place, so editors and the timer keep their state.
+function refreshSuites() {
+  for (const suite of ["core", "drill"]) {
+    const btn = document.querySelector(`[data-run="${suite}"]`);
+    const card = btn?.closest(".suite");
+    if (card) card.outerHTML = suiteCard(suite, suite === "core" ? "Core evals" : "Drill evals");
+  }
+}
+
+// ---------- live events ----------
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onopen = () => { $("#watchDot").className = "dot live"; $("#watchText").textContent = "watching your code"; };
+  es.onerror = () => { $("#watchDot").className = "dot"; $("#watchText").textContent = "studio offline: run npm run studio"; };
+  es.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    const key = `${ev.level}/${ev.suite}`;
+    if (ev.type === "changed") {
+      $("#watchText").textContent = `${ev.file.split(/[/\\]/).pop()} saved → re-running`;
+    }
+    if (ev.type === "running") {
+      state.running[key] = true;
+      $("#watchDot").className = "dot busy";
+      if (ev.level === state.levelId) refreshSuites();
+    }
+    if (ev.type === "results") {
+      const prev = state.results[key];
+      state.running[key] = false;
+      state.results[key] = ev.result;
+      state.flipped = new Set(ev.flipped.map((n) => `${key}/${n}`));
+      $("#watchDot").className = "dot live";
+      $("#watchText").textContent = `${ev.suite}: ${ev.result.pass}/${ev.result.total} passing`;
+      if (ev.gained.xp) {
+        loadOverview();
+        if (ev.gained.newlyPassed.length) toast(`+${ev.gained.newlyPassed.length * 10} XP · ${ev.gained.newlyPassed.length} new eval${ev.gained.newlyPassed.length > 1 ? "s" : ""} passing`, true);
+      }
+      if (ev.gained.completed) celebrate("100%", `Level ${ev.level} ${ev.suite} is all green. +50 XP. Next: explain it back.`);
+      else if (prev && ev.result.pass < prev.pass) toast(`Regression: ${prev.pass - ev.result.pass} eval(s) broke`);
+      if (ev.level === state.levelId) { refreshSuites(); renderTabs(); }
+      renderLadder();
+      setTimeout(() => (state.flipped = new Set()), 1500);
+    }
+  };
+}
+
+// ---------- tutor ----------
+const QUICK = [
+  ["I'm stuck", "I'm stuck. Here's what I've tried: "],
+  ["Grade my explain-back", "Please grade my explain-back.md answers. Be strict."],
+  ["What should I predict?", "Before I run the evals: quiz me on my predictions first."],
+  ["Remix this level", "I passed. Give me a remix: a new bug or tighter constraint to prove it wasn't luck."],
+];
+function openTutor(open) {
+  $("#app").classList.toggle("tutor-open", open ?? !$("#app").classList.contains("tutor-open"));
+  renderChat();
+}
+$("#tutorToggle").onclick = () => openTutor();
+$("#tutorClear").onclick = () => { state.chat = []; saveChat(); renderChat(); };
+function saveChat() { localStorage.setItem("chat", JSON.stringify(state.chat.slice(-40))); }
+function renderChat() {
+  const msgs = $("#msgs");
+  if (!state.overview?.tutorAvailable) {
+    msgs.innerHTML = `<div class="m sys">The tutor needs an API key.<br/><br/>Restart with<br/><code>ANTHROPIC_API_KEY=… npm run studio</code><br/><br/>Or open this repo in Claude Code: the same tutor rules apply there.</div>`;
+  } else if (!state.chat.length) {
+    msgs.innerHTML = `<div class="m sys">The tutor sees your code, your eval results and which hints you've opened. It asks questions instead of handing you answers.</div>`;
+  } else {
+    msgs.innerHTML = state.chat.map((m) => `<div class="m ${m.role}">${m.role === "assistant" ? md(m.content) : esc(m.content)}</div>`).join("");
+  }
+  msgs.scrollTop = msgs.scrollHeight;
+  $("#quick").innerHTML = QUICK.map(([l, p]) => `<button class="btn small" data-q="${esc(p)}">${esc(l)}</button>`).join("");
+}
+$("#quick").onclick = (e) => {
+  const b = e.target.closest("[data-q]");
+  if (!b) return;
+  const ask = $("#ask");
+  ask.value = b.dataset.q;
+  ask.focus();
+  if (!b.dataset.q.endsWith(": ")) sendChat();
+};
+$("#send").onclick = () => sendChat();
+$("#ask").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); } };
+
+async function sendChat(text) {
+  const content = (text ?? $("#ask").value).trim();
+  if (!content || !state.overview?.tutorAvailable) return;
+  $("#ask").value = "";
+  state.chat.push({ role: "user", content });
+  const reply = { role: "assistant", content: "" };
+  state.chat.push(reply);
+  renderChat();
+  const bubble = [...document.querySelectorAll(".m.assistant")].pop();
+  try {
+    const r = await fetch(`/api/level/${state.levelId}/tutor`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: state.chat.slice(0, -1).slice(-20) }),
+    });
+    if (!r.ok) throw new Error((await r.json()).error);
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      reply.content += dec.decode(value, { stream: true });
+      bubble.innerHTML = md(reply.content);
+      $("#msgs").scrollTop = $("#msgs").scrollHeight;
+    }
+    if (/\[TIER [34]\]/.test(reply.content)) {
+      await api(`/api/level/${state.levelId}/assisted`, { method: "POST" });
+      state.level.progress.assisted = true;
+      toast("Tutor gave a tier 3+ hint: level marked assisted");
+    }
+  } catch (err) {
+    reply.content = `⚠ ${err.message}`;
+    bubble.innerHTML = md(reply.content);
+  }
+  saveChat();
+}
+
+// ---------- boot ----------
+(async () => {
+  connect();
+  await loadOverview();
+  const ready = state.overview.levels.filter((l) => l.ready).map((l) => l.id);
+  await loadLevel(ready.includes(state.levelId) ? state.levelId : ready[0]);
+})();
+</script>
+</body>
+</html>
