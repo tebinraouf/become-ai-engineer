@@ -194,7 +194,43 @@
   .cm-host .cm-editor { height: 100%; font-size: 13px; }
   .cm-host .cm-editor.cm-focused { outline: none; }
   .cm-host .cm-scroller { font-family: var(--mono); line-height: 1.6; }
-  .cm-jump { background: rgba(255,107,107,.16) !important; }
+  .cm-bug-line { background: rgba(255,107,107,.14) !important; box-shadow: inset 3px 0 0 var(--red); }
+  .ftab .bugs { font-size: 10px; color: #06130d; background: var(--red); border-radius: 8px; padding: 0 5px; margin-left: 6px; }
+  .tl li .detail { grid-column: 2; display: none; margin-top: 4px; cursor: default; }
+  .tl li.open .detail { display: block; }
+  .tl li .detail .msg { display: block; }
+  .bugcard { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); color: var(--text); font-size: 12.5px; }
+  .bc-loc { font: 11.5px var(--mono); color: var(--muted); margin-bottom: 8px; cursor: pointer; }
+  .bc-loc:hover { color: var(--text); }
+  .bugcard label { display: block; color: var(--muted); margin-bottom: 6px; }
+  .bugcard textarea { min-height: 58px; height: 58px; border-radius: 8px; padding: 8px 10px; font: 12.5px/1.5 var(--sans); }
+  .bugcard .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .bugcard .ref { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; margin-top: 8px; line-height: 1.5; }
+  .bugcard .ref b { color: var(--muted); font-weight: 600; }
+  .bugcard .you { color: #cfd5de; font-style: italic; }
+  .grade { font: 600 10.5px var(--mono); text-transform: uppercase; padding: 1px 7px; border-radius: 8px; margin-left: 6px; font-style: normal; }
+  .grade.pass { background: var(--green-dim); color: var(--green); }
+  .grade.partial { background: var(--amber-dim); color: var(--amber); }
+  .grade.fail { background: var(--red-dim); color: var(--red); }
+  .grade.ai { background: #1e2a44; color: var(--accent); }
+  .bc-review { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--muted); }
+  .modal.wide { width: min(720px, 94vw); max-height: 88vh; overflow-y: auto; }
+  .says { background: #1a2338; border: 1px solid #2a3a5e; border-radius: 10px; padding: 12px 14px; margin: 10px 0 12px; }
+  .says .who { font: 11px var(--mono); color: var(--accent); margin-bottom: 4px; }
+  .diff { font: 12px/1.55 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 0; overflow-x: auto; margin-bottom: 12px; }
+  .diff div { padding: 0 14px; white-space: pre; }
+  .diff .del { background: rgba(255,107,107,.12); color: #f3b0b0; }
+  .diff .add { background: rgba(61,220,151,.12); color: #a9f0cf; }
+  .diff .sep { color: var(--faint); }
+  .sbx { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 12.5px; }
+  .sbx ul { list-style: none; margin: 6px 0 0; padding: 0; }
+  .sbx li { padding: 2px 0; }
+  .verdict { border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .verdict.good { background: var(--green-dim); } .verdict.bad { background: var(--red-dim); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stats > div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stats .v { font: 600 24px var(--mono); }
+  .stats .k { font-size: 12px; color: var(--muted); }
   .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   #side-tests { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
   .pnl { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
@@ -344,6 +380,7 @@ const state = {
   running: {},     // "01/core" → bool
   open: new Set(), // expanded failing tests
   chat: JSON.parse(localStorage.getItem("chat") ?? "[]"),
+  review: [],      // bugs for the current level (see review.json)
 };
 
 const TABS = [
@@ -397,6 +434,7 @@ async function loadLevel(id) {
   state.levelId = id;
   localStorage.setItem("level", id);
   state.level = await api(`/api/level/${id}`);
+  state.review = (await api(`/api/level/${id}/review`)).bugs;
   if (code.level !== id) code.files = [];
   renderLadder();
   renderTabs();
@@ -459,7 +497,7 @@ function renderView() {
     hints: () => renderHints(v),
     explain: () => renderEditor(v, "explain-back", L.explainBack, "Write predictions before you run anything. Then ask the tutor to grade your answers."),
     drill: () => renderDrill(v),
-    scoreboard: () => (v.innerHTML = `<div class="md">${md(state.overview?.scoreboard ?? "")}</div>`),
+    scoreboard: () => (v.innerHTML = statsHtml() + `<div class="md">${md(state.overview?.scoreboard ?? "")}</div>`),
   })[state.tab]?.();
 }
 
@@ -508,7 +546,7 @@ function renderHints(v) {
   const L = state.level;
   if (!L.hints.length) return (v.innerHTML = `<div class="empty">No hints for this level.</div>`);
   v.innerHTML = `
-    <div class="hint-banner">Open one hint at a time. Tiers 0–2 nudge you. Tier 3+ hints mark the level <b style="color:var(--amber)">&nbsp;assisted&nbsp;</b>, which is fine as long as you're honest about it.</div>
+    <div class="hint-banner">These hints teach the <b>concept</b> behind each bug. To see <i>where</i> a bug is, use the Code tab: location is free. Tier 3+ hints mark the level <b style="color:var(--amber)">assisted</b>.</div>
     ${L.progress.assisted ? `<div class="hint-banner" style="border-color:var(--amber);color:var(--amber)">This level is marked assisted.</div>` : ""}
     ${L.hints.map((h) => {
       const revealedTiers = new Set(h.revealed.map((r) => r.tier));
@@ -636,9 +674,71 @@ function newState(doc) {
       CM.javascript({ typescript: true }),
       CM.oneDark,
       CM.Prec.highest(CM.keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (saveActive(), true) }])),
-      CM.EditorView.updateListener.of((u) => { if (u.docChanged) renderFileTabs(); }),
+      CM.EditorView.updateListener.of((u) => { if (u.docChanged) { renderFileTabs(); scheduleHighlights(); } }),
+      bugField,
     ],
   });
+}
+
+// ---------- bug highlighting ----------
+const setBugLines = CM.StateEffect.define();
+const bugField = CM.StateField.define({
+  create: () => CM.Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) if (e.is(setBugLines)) deco = e.value;
+    return deco;
+  },
+  provide: (f) => CM.EditorView.decorations.from(f),
+});
+
+/** Failing tests across both suites for this level. */
+function failingTests() {
+  const out = new Map();
+  for (const suite of ["core", "drill"]) {
+    for (const t of state.results[`${state.levelId}/${suite}`]?.tests ?? []) if (!t.ok) out.set(t.name, t);
+  }
+  return out;
+}
+/** Bugs that still have at least one failing test. */
+function activeBugs() {
+  const failing = failingTests();
+  return state.review.filter((b) => b.tests.some((t) => failing.has(t)));
+}
+/** Line numbers (1-based) a bug points to in the given text. Falls back to the function's first line. */
+function locate(text, bug) {
+  const start = text.search(new RegExp(`export (async )?function ${bug.fn}\\b`));
+  if (start === -1) return [];
+  const nextExport = text.indexOf("\nexport ", start + 1);
+  const end = nextExport === -1 ? text.length : nextExport;
+  const body = text.slice(start, end);
+  const lineOf = (idx) => text.slice(0, idx).split("\n").length;
+  const lines = new Set();
+  for (const pat of bug.lines) {
+    for (const m of body.matchAll(new RegExp(pat, "g"))) {
+      lines.add(lineOf(start + m.index));
+      if (bug.firstLineOnly) break;
+    }
+  }
+  return lines.size ? [...lines].sort((a, b) => a - b) : [lineOf(start)];
+}
+function bugsInFile(path) {
+  return activeBugs().filter((b) => b.file === path);
+}
+let hlTimer;
+function scheduleHighlights() { clearTimeout(hlTimer); hlTimer = setTimeout(applyHighlights, 150); }
+function applyHighlights() {
+  if (!code.view || !code.active) return;
+  const doc = code.view.state.doc;
+  const text = doc.toString();
+  const ranges = [];
+  for (const bug of bugsInFile(code.active)) {
+    for (const n of locate(text, bug)) {
+      if (n > doc.lines) continue;
+      ranges.push(CM.Decoration.line({ class: "cm-bug-line", attributes: { title: `Failing: ${bug.tests.filter((t) => failingTests().has(t)).join(", ")}` } }).range(doc.line(n).from));
+    }
+  }
+  code.view.dispatch({ effects: setBugLines.of(CM.Decoration.set(ranges, true)) });
 }
 
 const isDirty = (path) => {
@@ -649,7 +749,10 @@ const isDirty = (path) => {
 function renderFileTabs() {
   const el = $("#ftabs-files");
   if (!el) return;
-  el.innerHTML = code.files.map((p) => `<button class="ftab ${p === code.active ? "on" : ""}" data-file="${esc(p)}">${esc(p.split("/").pop())}${isDirty(p) ? `<span class="dirty">●</span>` : ""}</button>`).join("");
+  el.innerHTML = code.files.map((p) => {
+    const n = bugsInFile(p).length;
+    return `<button class="ftab ${p === code.active ? "on" : ""}" data-file="${esc(p)}">${esc(p.split("/").pop())}${isDirty(p) ? `<span class="dirty">●</span>` : ""}${n ? `<span class="bugs">${n}</span>` : ""}</button>`;
+  }).join("");
 }
 
 function openFile(path) {
@@ -657,6 +760,7 @@ function openFile(path) {
   code.active = path;
   code.view.setState(code.states.get(path));
   renderFileTabs();
+  applyHighlights();
 }
 
 async function saveActive() {
@@ -671,22 +775,216 @@ async function saveActive() {
   } catch (e) { $("#ed-status").textContent = e.message; }
 }
 
-/** Jump to the function a test is about: "mergePair: ..." → export function mergePair */
+/** Jump to where a failing test points: the bug's line, or the function under test. */
+function jumpToBug(bug) {
+  if (!code.files.includes(bug.file)) return false;
+  if (bug.file !== code.active) openFile(bug.file);
+  const n = locate(code.view.state.doc.toString(), bug)[0];
+  if (!n) return false;
+  const line = code.view.state.doc.line(n);
+  code.view.dispatch({ selection: { anchor: line.from }, effects: CM.EditorView.scrollIntoView(line.from, { y: "center" }) });
+  return true;
+}
 function jumpToTest(name) {
+  const bug = activeBugs().find((b) => b.tests.includes(name)) ?? state.review.find((b) => b.tests.includes(name));
+  if (bug && jumpToBug(bug)) return true;
   const fn = name.split(":")[0].trim();
   if (!/^\w+$/.test(fn)) return false;
   for (const path of code.files) {
     const st = path === code.active ? code.view.state : code.states.get(path);
-    const text = st.doc.toString();
-    const idx = text.search(new RegExp(`export (async )?function ${fn}\\b`));
+    const idx = st.doc.toString().search(new RegExp(`export (async )?function ${fn}\\b`));
     if (idx === -1) continue;
     if (path !== code.active) openFile(path);
     const line = code.view.state.doc.lineAt(idx);
-    code.view.dispatch({ selection: { anchor: line.from, head: line.to }, effects: CM.EditorView.scrollIntoView(line.from, { y: "start", yMargin: 40 }) });
-    code.view.focus();
+    code.view.dispatch({ selection: { anchor: line.from }, effects: CM.EditorView.scrollIntoView(line.from, { y: "center" }) });
     return true;
   }
   return false;
+}
+
+// ---------- bug cards: why → understand → fix ----------
+function bugCard(bug, testName, msg) {
+  const bp = bug.progress ?? {};
+  const loc = code.files.length && code.states.get(bug.file) ? locate((bug.file === code.active && code.view ? code.view.state : code.states.get(bug.file)).doc.toString(), bug)[0] : null;
+  const head = `<div class="bc-loc" data-act="goto" data-bug="${bug.id}">📍 ${esc(bug.file)} · ${esc(bug.fn)}${loc ? ` · line ${loc}` : ""}</div>`;
+  if (bug.todo) {
+    return `<div class="bugcard" data-bug="${bug.id}">${head}
+      <div>Not implemented yet. Write it. Try ideas in the scratchpad first.</div>
+      <div class="row"><button class="btn small" data-act="ask" data-test="${esc(testName)}">Ask AI how to approach it</button></div></div>`;
+  }
+  let body;
+  if (!bp.answer && !bp.aiExplained) {
+    body = `<label>In one sentence: <b>why</b> does it fail?</label>
+      <textarea class="why-in" placeholder="It fails because…"></textarea>
+      <div class="row"><button class="btn small primary" data-act="why">Check my why</button>
+      <button class="btn small" data-act="ask" data-test="${esc(testName)}">Ask AI instead</button></div>`;
+  } else {
+    const gradeChip = bp.grade ? `<span class="grade ${bp.grade}">${bp.grade}</span>` : "";
+    const aiChip = bp.aiExplained ? `<span class="grade ai">AI explained</span>` : "";
+    body = `${bp.answer ? `<div class="you">“${esc(bp.answer)}”${gradeChip}</div>` : ""}${aiChip && !bp.answer ? aiChip : ""}
+      ${bp.answer && !bp.grade ? `<div class="row"><span style="color:var(--muted)">Compare with the explanation. Did you have it?</span>
+        <button class="btn small" data-act="self" data-grade="pass">Yes</button><button class="btn small" data-act="self" data-grade="partial">Partly</button><button class="btn small" data-act="self" data-grade="fail">No</button></div>` : ""}
+      ${bug.why ? `<div class="ref"><b>Why:</b> ${esc(bug.why)}<br/><b>Fix:</b> ${esc(bug.fix)}</div>` : ""}
+      <div class="row">${bug.edits ? `<button class="btn small primary" data-act="apply">Apply the fix</button>` : ""}
+        <button class="btn small" data-act="ask" data-test="${esc(testName)}">Ask AI</button></div>`;
+  }
+  const sug = bug.suggestions ?? [];
+  const judged = sug.filter((x) => x.judged).length;
+  const review = sug.length ? `<div class="bc-review">🤖 <span style="flex:1">Is the AI right? ${judged}/${sug.length} reviewed</span><button class="btn small" data-act="review">${judged < sug.length ? "Review an AI fix" : "See reviews"}</button></div>` : "";
+  return `<div class="bugcard" data-bug="${bug.id}">${head}${body}${review}</div>`;
+}
+
+async function reloadReview() {
+  state.review = (await api(`/api/level/${state.levelId}/review`)).bugs;
+  refreshSide();
+  renderFileTabs();
+  applyHighlights();
+}
+
+async function onBugAction(btn) {
+  const card = btn.closest(".bugcard");
+  const bug = state.review.find((b) => b.id === card.dataset.bug);
+  const act = btn.dataset.act;
+  try {
+    if (act === "goto") return jumpToBug(bug);
+    if (act === "why") {
+      const answer = card.querySelector(".why-in").value.trim();
+      btn.disabled = true; btn.textContent = "Checking…";
+      const r = await api(`/api/level/${state.levelId}/why`, { method: "POST", body: { bugId: bug.id, answer } });
+      if (r.graded) toast(`${r.graded.grade.toUpperCase()}${r.graded.grade === "pass" ? " · +25 XP" : ""}${r.graded.feedback ? ` · ${r.graded.feedback}` : ""}`, r.graded.grade === "pass");
+      await reloadReview();
+      if (r.graded?.grade === "pass") loadOverview();
+    }
+    if (act === "self") {
+      await api(`/api/level/${state.levelId}/self-grade`, { method: "POST", body: { bugId: bug.id, grade: btn.dataset.grade } });
+      if (btn.dataset.grade === "pass") { toast("+25 XP", true); loadOverview(); }
+      await reloadReview();
+    }
+    if (act === "ask") {
+      await api(`/api/level/${state.levelId}/ai-explained`, { method: "POST", body: { bugId: bug.id } });
+      const t = failingTests().get(btn.dataset.test);
+      if (state.overview.tutorAvailable) {
+        openTutor(true);
+        sendChat(bug.todo
+          ? `How should I approach ${bug.fn}() in ${bug.file}? The failing test is "${btn.dataset.test}". Don't write it for me; give me the shape of it.`
+          : `Why does "${btn.dataset.test}" fail?\nFailure: ${t?.message ?? ""}\nIt points at ${bug.fn}() in ${bug.file}. Explain the cause.`);
+      } else {
+        toast("No API key: showing the explanation instead");
+      }
+      await reloadReview();
+    }
+    if (act === "apply") await applyFix(bug, bug.edits, "fix applied · running evals…");
+    if (act === "review") openReview(bug);
+  } catch (e) { toast(e.message); btn.disabled = false; }
+}
+
+/** Apply regex edits to a file in the editor, then save (which re-runs the evals). */
+async function applyFix(bug, edits, status) {
+  if (bug.file !== code.active) openFile(bug.file);
+  let text = code.view.state.doc.toString();
+  for (const e of edits) {
+    if (!new RegExp(e.pattern, e.flags ?? "").test(text)) { toast("Your edits changed those lines, so it can't be applied automatically."); return; }
+    text = text.replace(new RegExp(e.pattern, e.flags ?? ""), e.replace);
+  }
+  code.view.dispatch({ changes: { from: 0, to: code.view.state.doc.length, insert: text } });
+  await saveActive();
+  $("#ed-status").textContent = status;
+}
+
+// ---------- "Is the AI right?" review ----------
+function diffHtml(text, edits) {
+  const rows = [];
+  for (const e of edits) {
+    const re = new RegExp(e.pattern, (e.flags ?? "").includes("g") ? e.flags : (e.flags ?? "") + "g");
+    const matches = [...text.matchAll(re)];
+    if (!matches.length) { rows.push(`<div class="sep">(couldn't find the lines this edit targets in your current code)</div>`); continue; }
+    for (const m of matches.slice(0, (e.flags ?? "").includes("g") ? 20 : 1)) {
+      const lineNo = text.slice(0, m.index).split("\n").length;
+      const lineStart = text.lastIndexOf("\n", m.index) + 1;
+      const indent = text.slice(lineStart, m.index);
+      const before = (indent + m[0]).split("\n");
+      const after = (indent + m[0].replace(new RegExp(e.pattern, (e.flags ?? "").replace("g", "")), e.replace)).split("\n");
+      rows.push(`<div class="sep">@@ line ${lineNo}</div>`);
+      for (const l of before) rows.push(`<div class="del">- ${esc(l)}</div>`);
+      for (const l of after) rows.push(`<div class="add">+ ${esc(l)}</div>`);
+    }
+  }
+  return `<div class="diff">${rows.join("")}</div>`;
+}
+
+function openReview(bug, suggestionId) {
+  const sug = bug.suggestions;
+  const s = sug.find((x) => x.id === suggestionId) ?? sug.find((x) => !x.judged) ?? sug[0];
+  const fileText = (bug.file === code.active ? code.view.state : code.states.get(bug.file)).doc.toString();
+  const bg = document.createElement("div");
+  bg.className = "modal-bg";
+  let sbxHtml = "";
+  const render = (extra = "") => {
+    const idx = sug.indexOf(s) + 1;
+    bg.innerHTML = `<div class="modal wide">
+      <h3>Is the AI right? <span style="color:var(--muted);font-weight:400;font-size:13px">${esc(bug.fn)} · suggestion ${idx}/${sug.length}</span></h3>
+      <p style="margin:0 0 4px">The failing eval points at <code>${esc(bug.fn)}</code>. An assistant proposed this fix. Decide before you trust it.</p>
+      <div class="says"><div class="who">🤖 AI ASSISTANT</div>${md(s.says)}</div>
+      ${diffHtml(fileText, s.edits)}
+      <div id="sbx">${sbxHtml}</div>
+      ${s.judged ? `<div class="verdict ${s.correct ? "good" : "bad"}"><b>${s.correct ? "You called it." : "Not quite."}</b> The right call: <b>${s.verdict.toUpperCase()}</b>. ${esc(s.reason)}</div>` : ""}
+      ${extra}
+      <div class="row" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn" data-x="sandbox">▶ Run it in a sandbox</button>
+        ${s.judged ? "" : `<button class="btn" data-x="reject" style="border-color:var(--red);color:var(--red)">Reject</button><button class="btn primary" data-x="accept">Accept</button>`}
+        ${sug.length > 1 ? `<button class="btn" data-x="next">Next suggestion</button>` : ""}
+        <button class="btn" data-x="close">Close</button>
+      </div></div>`;
+  };
+  render();
+  document.body.append(bg);
+  bg.onclick = async (e) => {
+    const x = e.target.closest("[data-x]")?.dataset.x;
+    if (e.target === bg || x === "close") { bg.remove(); return; }
+    if (x === "next") { bg.remove(); openReview(bug, sug[(sug.indexOf(s) + 1) % sug.length].id); return; }
+    if (x === "sandbox") {
+      const show = (html) => { sbxHtml = html; const box = bg.querySelector("#sbx"); if (box) box.innerHTML = html; };
+      show(`<div class="sbx">Running the evals with this change…</div>`);
+      try {
+        const r = await api(`/api/level/${state.levelId}/sandbox`, { method: "POST", body: { bugId: bug.id, suggestionId: s.id } });
+        show(`<div class="sbx"><b>Evals this bug breaks</b><ul>${r.bugTests.map((t) => `<li style="color:${t.ok ? "var(--green)" : "var(--red)"}">${t.ok ? "✓" : "✗"} ${esc(t.name)}</li>`).join("")}</ul>
+          ${r.otherFailures.length ? `<div style="margin-top:8px"><b style="color:var(--red)">Also failing:</b><ul>${r.otherFailures.map((t) => `<li>✗ ${esc(t.name)}</li>`).join("")}</ul></div>` : `<div style="margin-top:8px;color:var(--muted)">No other evals fail.</div>`}
+          <div style="margin-top:8px;color:var(--faint);font-size:11.5px">${esc(r.note)} Tests can still miss things, so read the change too.</div></div>`);
+      } catch (err) { show(`<div class="sbx" style="color:var(--amber)">${esc(err.message)}</div>`); }
+    }
+    if (x === "accept" || x === "reject") {
+      const r = await api(`/api/level/${state.levelId}/judge`, { method: "POST", body: { bugId: bug.id, suggestionId: s.id, decision: x } });
+      Object.assign(s, { judged: true, correct: r.correct, verdict: r.verdict, reason: r.reason });
+      if (r.correct) { toast("+20 XP · good call", true); loadOverview(); }
+      const apply = r.correct && r.verdict === "accept" ? `<div style="margin-bottom:12px"><button class="btn primary" data-x="apply">Apply this fix to my code</button></div>` : "";
+      render(apply);
+      reloadReview();
+    }
+    if (x === "apply") {
+      bg.remove();
+      await applyFix(bug, s.edits, "AI fix applied · running evals…");
+    }
+  };
+}
+
+function statsHtml() {
+  const lp = state.level?.progress ?? {};
+  const bugs = state.review.filter((b) => !b.todo);
+  const own = bugs.filter((b) => b.progress?.grade === "pass" && !b.progress?.aiExplained).length;
+  const ai = bugs.filter((b) => b.progress?.aiExplained).length;
+  const reviews = bugs.flatMap((b) => b.suggestions ?? []).filter((x) => x.judged);
+  const right = reviews.filter((x) => x.correct).length;
+  const ttg = lp.startedAt && lp.completed?.core ? fmtDur(Date.parse(lp.completed.core) - Date.parse(lp.startedAt)) : lp.startedAt ? `${fmtDur(Date.now() - Date.parse(lp.startedAt))}…` : "–";
+  return `<div class="stats">
+    <div><div class="v">${ttg}</div><div class="k">time to green (core)</div></div>
+    <div><div class="v">${own}/${bugs.length}</div><div class="k">bugs you explained yourself</div></div>
+    <div><div class="v">${ai}</div><div class="k">explained by AI first</div></div>
+    <div><div class="v">${reviews.length ? `${right}/${reviews.length}` : "–"}</div><div class="k">AI fixes judged correctly</div></div>
+  </div>`;
+}
+function fmtDur(ms) {
+  const m = Math.floor(ms / 60000);
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
 
 function testList(suite, title) {
@@ -703,13 +1001,21 @@ function testList(suite, title) {
     <ul class="tl">${tests.map((t) => {
       const id = `${key}/${t.name}`;
       const cls = [t.ok ? "ok" : "fail", state.open.has(id) && "open", state.flipped?.has(id) && "flip"].filter(Boolean).join(" ");
-      return `<li class="${cls}" data-t="${esc(id)}" data-name="${esc(t.name)}"><span class="ic">${t.ok ? "✓" : "✗"}</span><span>${esc(t.name)}</span>${t.ok ? "" : `<div class="msg">${esc(t.message)}</div>`}</li>`;
+      const cards = t.ok ? "" : state.review.filter((b) => b.tests.includes(t.name)).map((b) => bugCard(b, t.name)).join("");
+      return `<li class="${cls}" data-t="${esc(id)}" data-name="${esc(t.name)}"><span class="ic">${t.ok ? "✓" : "✗"}</span><span>${esc(t.name)}</span>${t.ok ? "" : `<div class="detail"><div class="msg">${esc(t.message)}</div>${cards}</div>`}</li>`;
     }).join("")}</ul></div>`;
 }
 
 function refreshSide() {
   const side = $("#side-tests");
-  if (side) side.innerHTML = testList("core", "Core evals") + testList("drill", "Drill evals");
+  if (!side) return;
+  // Keep any half-typed "why" answers across re-renders.
+  const drafts = {};
+  side.querySelectorAll(".bugcard").forEach((c) => { const t = c.querySelector(".why-in"); if (t?.value) drafts[c.dataset.bug] = t.value; });
+  side.innerHTML = testList("core", "Core evals") + testList("drill", "Drill evals");
+  side.querySelectorAll(".bugcard").forEach((c) => { const t = c.querySelector(".why-in"); if (t && drafts[c.dataset.bug]) t.value = drafts[c.dataset.bug]; });
+  renderFileTabs();
+  applyHighlights();
 }
 
 async function renderCode(v) {
@@ -720,6 +1026,7 @@ async function renderCode(v) {
     <div class="ws">
       <div class="ed-col">
         <div class="ftabs"><span id="ftabs-files" style="display:flex;gap:2px"></span><span class="spacer"></span>
+          <span class="ed-status" id="ttg"></span>
           <span class="ed-status" id="ed-status">⌘/Ctrl+S saves and re-runs evals</span>
           <button class="btn small primary" id="saveBtn">Save &amp; run</button></div>
         <div class="cm-host" id="cm"></div>
@@ -736,6 +1043,13 @@ async function renderCode(v) {
   code.view = new CM.EditorView({ state: code.states.get(code.active), parent: $("#cm") });
   renderFileTabs();
   refreshSide();
+  state.clockTimer = setInterval(() => {
+    const lp = state.level?.progress;
+    const el = $("#ttg");
+    if (!el || !lp?.startedAt) return;
+    const end = lp.completed?.core ? Date.parse(lp.completed.core) : Date.now();
+    el.textContent = `⏱ ${fmtDur(end - Date.parse(lp.startedAt))}${lp.completed?.core ? " to green" : ""}`;
+  }, 1000);
 
   const scratchKey = `scratch-${state.levelId}`;
   code.scratch = new CM.EditorView({
@@ -754,8 +1068,10 @@ async function renderCode(v) {
   $("#saveBtn").onclick = () => saveActive();
   $("#scratchRun").onclick = () => runScratch();
   $("#side-tests").onclick = (e) => {
+    const act = e.target.closest("[data-act]");
+    if (act) return onBugAction(act);
     const li = e.target.closest("li[data-t]");
-    if (!li || e.target.closest(".msg")) return;
+    if (!li || e.target.closest(".detail")) return;
     if (li.classList.contains("fail")) {
       state.open.has(li.dataset.t) ? state.open.delete(li.dataset.t) : state.open.add(li.dataset.t);
       li.classList.toggle("open");
@@ -819,7 +1135,16 @@ function connect() {
         loadOverview();
         if (ev.gained.newlyPassed.length) toast(`+${ev.gained.newlyPassed.length * 10} XP · ${ev.gained.newlyPassed.length} new eval${ev.gained.newlyPassed.length > 1 ? "s" : ""} passing`, true);
       }
-      if (ev.gained.completed) celebrate("100%", `Level ${ev.level} ${ev.suite} is all green. +50 XP. Next: explain it back.`);
+      if (ev.gained.completed) {
+        api(`/api/level/${ev.level}`).then((L) => {
+          if (ev.level === state.levelId) state.level = L;
+          const lp = L.progress;
+          const t = lp.startedAt && lp.completed?.[ev.suite] ? ` in ${fmtDur(Date.parse(lp.completed[ev.suite]) - Date.parse(lp.startedAt))}` : "";
+          celebrate("100%", `Level ${ev.level} ${ev.suite} is all green${t}. +50 XP. Next: explain it back.`);
+        });
+      } else if (ev.gained.xp && ev.level === state.levelId) {
+        api(`/api/level/${ev.level}`).then((L) => (state.level.progress = L.progress));
+      }
       else if (prev && ev.result.pass < prev.pass) toast(`Regression: ${prev.pass - ev.result.pass} eval(s) broke`);
       if (ev.level === state.levelId) {
         refreshSuites(); refreshSide(); renderTabs();
@@ -836,6 +1161,7 @@ const QUICK = [
   ["I'm stuck", "I'm stuck. Here's what I've tried: "],
   ["Grade my explain-back", "Please grade my explain-back.md answers. Be strict."],
   ["What should I predict?", "Before I run the evals: quiz me on my predictions first."],
+  ["How do I verify this?", "I have a fix in mind. Before I apply it, help me work out how to verify it, including what the evals don't cover."],
   ["Remix this level", "I passed. Give me a remix: a new bug or tighter constraint to prove it wasn't luck."],
 ];
 function openTutor(open) {

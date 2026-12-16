@@ -7,6 +7,7 @@ It's bundled so the Studio works offline with no `npm install`. To rebuild:
 
 ```bash
 npm i codemirror @codemirror/lang-javascript @codemirror/theme-one-dark esbuild
-# entry.js re-exports EditorView, basicSetup, keymap, EditorState, Prec, javascript, oneDark
+# entry.js re-exports EditorView, basicSetup, keymap, Decoration, gutter, GutterMarker,
+# EditorState, Prec, StateField, StateEffect, RangeSet, javascript, oneDark
 npx esbuild entry.js --bundle --minify --format=iife --global-name=CM --outfile=codemirror.js
 ```

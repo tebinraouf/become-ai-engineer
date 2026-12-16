@@ -18,6 +18,7 @@ import {
   type Suite,
   type SuiteResult,
 } from "../scripts/lib/evals.ts";
+import { loadReview, sandbox, suggestionEdits, type Bug } from "../scripts/lib/review.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 4242);
@@ -26,11 +27,22 @@ const TUTOR_MODEL = process.env.TUTOR_MODEL ?? "claude-sonnet-5-5";
 
 // ---------- progress ----------
 
+interface BugProgress {
+  /** Your own explanation, and how it was graded */
+  answer?: string;
+  grade?: "pass" | "partial" | "fail";
+  /** The AI explained it before you had a passing explanation */
+  aiExplained?: boolean;
+  /** Suggestion id → whether your accept/reject call was right */
+  reviews?: Record<string, boolean>;
+}
 interface LevelProgress {
   hints: Record<string, number>; // topic → highest tier revealed
   assisted: boolean;
   drillStartedAt: string | null;
-  completed: Partial<Record<Suite, string>>; // suite → date first 100%
+  completed: Partial<Record<Suite, string>>; // suite → when it first hit 100% (ISO)
+  startedAt?: string; // first eval you triggered
+  bugs?: Record<string, BugProgress>;
 }
 interface Progress {
   xp: number;
@@ -47,7 +59,9 @@ function saveProgress(p: Progress): void {
   writeFileSync(PROGRESS_FILE, JSON.stringify(p, null, 2) + "\n");
 }
 function levelProgress(p: Progress, id: string): LevelProgress {
-  return (p.levels[id] ??= { hints: {}, assisted: false, drillStartedAt: null, completed: {} });
+  const lp = (p.levels[id] ??= { hints: {}, assisted: false, drillStartedAt: null, completed: {} });
+  lp.bugs ??= {};
+  return lp;
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -69,11 +83,12 @@ function award(id: string, r: SuiteResult, giveXp = true): { xp: number; newlyPa
   }
   let completed = false;
   if (r.total > 0 && r.pass === r.total && !r.loadError && !lp.completed[r.suite]) {
-    lp.completed[r.suite] = today();
+    lp.completed[r.suite] = new Date().toISOString();
     completed = true;
     if (giveXp) xp += 50;
   }
   p.xp += xp;
+  if (giveXp && !lp.startedAt) lp.startedAt = new Date().toISOString();
   if (giveXp && !p.days.includes(today())) p.days.push(today());
   saveProgress(p);
   return { xp, newlyPassed, completed };
@@ -246,6 +261,66 @@ watch(join(ROOT, "levels"), { recursive: true }, (_event, file) => {
   }
 });
 
+// ---------- Claude ----------
+
+async function callClaude(system: string, messages: { role: string; content: string }[], stream: boolean, maxTokens = 1024) {
+  return fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${process.env.ANTHROPIC_API_KEY}`,
+      "anthropic-version": "2026-10-21",
+    },
+    body: JSON.stringify({ model: TUTOR_MODEL, max_tokens: maxTokens, system, messages, stream }),
+  });
+}
+
+/** Grade a one-sentence "why" against the reference explanation. */
+async function gradeWhy(bug: Bug, answer: string): Promise<{ grade: "pass" | "partial" | "fail"; feedback: string }> {
+  const system = [
+    "You grade a learner's explanation of why a test fails. Compare it with the reference explanation.",
+    "pass = names the actual cause (wording can differ). partial = right area, missing the key mechanism. fail = wrong cause or just restates the symptom.",
+    "Never reveal the reference or the fix. Feedback: one short sentence, a nudge if not pass.",
+    'Reply with JSON only: {"grade":"pass|partial|fail","feedback":"..."}',
+  ].join("\n");
+  const r = await callClaude(system, [{ role: "user", content: `Function: ${bug.fn} in ${bug.file}\nReference: ${bug.why}\nLearner: ${answer}` }], false, 300);
+  if (!r.ok) throw new Error(`Grader request failed (${r.status}): ${await r.text()}`);
+  const data = (await r.json()) as { content: { type: string; text?: string }[] };
+  const text = data.content.map((c) => c.text ?? "").join("");
+  const parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? "{}");
+  const grade = ["pass", "partial", "fail"].includes(parsed.grade) ? parsed.grade : "fail";
+  return { grade, feedback: String(parsed.feedback ?? "") };
+}
+
+/** Review data as the learner may see it: why/fix only once explained, verdicts only once judged. */
+function publicReview(id: string) {
+  const dir = findLevelDir(ROOT, id)!;
+  const lp = levelProgress(loadProgress(), id);
+  return loadReview(dir).map((b) => {
+    const bp = lp.bugs?.[b.id] ?? {};
+    // You see the reference "why" once you've written your own (or the AI explained it),
+    // and you can apply the fix once your answer has been graded (or the AI explained it).
+    const revealed = !!(bp.answer || bp.aiExplained);
+    const unlocked = !!((bp.answer && bp.grade) || bp.aiExplained);
+    return {
+      id: b.id, file: b.file, fn: b.fn, lines: b.lines, firstLineOnly: !!b.firstLineOnly, tests: b.tests, todo: !!b.todo,
+      why: revealed ? b.why : undefined,
+      fix: revealed ? b.fix : undefined,
+      edits: unlocked ? b.edits : undefined,
+      progress: bp,
+      suggestions: (b.suggestions ?? []).map((s) => ({
+        id: s.id,
+        says: s.says,
+        edits: suggestionEdits(b, s),
+        judged: bp.reviews?.[s.id] !== undefined,
+        verdict: bp.reviews?.[s.id] !== undefined ? s.verdict : undefined,
+        reason: bp.reviews?.[s.id] !== undefined ? s.reason : undefined,
+        correct: bp.reviews?.[s.id],
+      })),
+    };
+  });
+}
+
 // ---------- tutor ----------
 
 async function tutor(req: IncomingMessage, res: ServerResponse, id: string) {
@@ -269,7 +344,7 @@ async function tutor(req: IncomingMessage, res: ServerResponse, id: string) {
     readFileSync(join(ROOT, "AGENTS.md"), "utf8"),
     "## Studio rules",
     "You are inside the Studio chat panel, not a coding agent. You cannot edit files.",
-    "Whenever you give a tier 3 or tier 4 hint, start that message with the exact tag [TIER 3] or [TIER 4]. The Studio uses it to mark the level assisted. Never omit it.",
+    "If the learner asks what's wrong, you may explain the cause directly: location and cause are free in this program. Then ask them to restate it in their own words, or to predict what a fix would change. Don't paste a full fix unless they ask after understanding the cause.",
     "Keep replies short: this is a side panel.",
     `## Level ${id} README\n${info.readme}`,
     `## Latest eval results\n${results || "(not run yet)"}`,
@@ -277,15 +352,7 @@ async function tutor(req: IncomingMessage, res: ServerResponse, id: string) {
     `## Learner's current code\n${learnerCode(dir)}`,
   ].join("\n\n");
 
-  const upstream = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${key}`,
-      "anthropic-version": "2026-10-21",
-    },
-    body: JSON.stringify({ model: TUTOR_MODEL, max_tokens: 1024, system, messages, stream: true }),
-  });
+  const upstream = await callClaude(system, messages, true);
   if (!upstream.ok || !upstream.body) {
     return json(res, 502, { error: `Tutor request failed (${upstream.status}): ${await upstream.text()}` });
   }
@@ -403,6 +470,67 @@ const server = createServer(async (req, res) => {
           if (typeof content !== "string") return json(res, 400, { error: "content must be a string" });
           writeFileSync(join(dir, path), content); // the watcher re-runs the evals
           return json(res, 200, { ok: true });
+        }
+      }
+
+      if (action === "review" && req.method === "GET") return json(res, 200, { bugs: publicReview(id) });
+
+      if (["why", "self-grade", "ai-explained", "sandbox", "judge"].includes(action) && req.method === "POST") {
+        const input = JSON.parse((await body(req)) || "{}");
+        const bug = loadReview(dir).find((b) => b.id === input.bugId);
+        if (!bug) return json(res, 404, { error: "No such bug" });
+        const p = loadProgress();
+        const lp = levelProgress(p, id);
+        const bp = (lp.bugs![bug.id] ??= {});
+
+        if (action === "why") {
+          const answer = String(input.answer ?? "").trim();
+          if (answer.length < 8) return json(res, 400, { error: "Write a full sentence first." });
+          bp.answer = answer;
+          let graded: { grade: "pass" | "partial" | "fail"; feedback: string } | null = null;
+          if (process.env.ANTHROPIC_API_KEY) {
+            graded = await gradeWhy(bug, answer);
+            bp.grade = graded.grade;
+            if (graded.grade === "pass" && !bp.aiExplained) p.xp += 25;
+          }
+          saveProgress(p);
+          return json(res, 200, { graded, why: bug.why, fix: bug.fix, aiGrading: !!process.env.ANTHROPIC_API_KEY });
+        }
+        if (action === "self-grade") {
+          if (!["pass", "partial", "fail"].includes(input.grade)) return json(res, 400, { error: "Bad grade" });
+          bp.grade = input.grade;
+          if (input.grade === "pass" && !bp.aiExplained) p.xp += 25;
+          saveProgress(p);
+          return json(res, 200, { ok: true });
+        }
+        if (action === "ai-explained") {
+          if (bp.grade !== "pass") {
+            bp.aiExplained = true;
+            lp.assisted = true;
+          }
+          saveProgress(p);
+          return json(res, 200, { why: bug.why, fix: bug.fix });
+        }
+        const s = bug.suggestions?.find((x) => x.id === input.suggestionId);
+        if (!s) return json(res, 404, { error: "No such suggestion" });
+        if (action === "sandbox") {
+          const r = await sandbox(dir, bug.id, suggestionEdits(bug, s));
+          if (!r.applied) return json(res, 409, { error: "This suggestion was written for the original code, and your edits changed the lines it touches." });
+          const tests = r.core!.tests;
+          return json(res, 200, {
+            bugTests: tests.filter((t) => bug.tests.includes(t.name)),
+            otherFailures: tests.filter((t) => !t.ok && !bug.tests.includes(t.name)),
+            note: "The sandbox applies this suggestion with every OTHER bug already fixed, so you only see this change's effect.",
+          });
+        }
+        if (action === "judge") {
+          if (!["accept", "reject"].includes(input.decision)) return json(res, 400, { error: "decision must be accept or reject" });
+          if (bp.reviews?.[s.id] !== undefined) return json(res, 400, { error: "Already judged" });
+          const correct = input.decision === s.verdict;
+          (bp.reviews ??= {})[s.id] = correct;
+          if (correct) p.xp += 20;
+          saveProgress(p);
+          return json(res, 200, { correct, verdict: s.verdict, reason: s.reason });
         }
       }
 

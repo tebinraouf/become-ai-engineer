@@ -27,9 +27,12 @@ npm run eval -- 01 core
 | `src/bpe.ts` | Byte-level BPE tokenizer: train, encode, decode | `evals/bpe.test.ts` |
 | `src/cost.ts` | Per-request cost with caching, and whole-conversation projection | `evals/cost.test.ts` |
 
-There are **8 bugs** in total. Fix them; don't rewrite the files. Each one is a mistake that has shipped in real code.
+There are **8 bugs** in total, each one a mistake that has shipped in real code. In the Studio (`npm run studio`, Code tab) each bug's line is highlighted. For each one:
 
-Stuck? Check `hints.md` before you ask the tutor.
+1. **Say why** it fails, in one sentence. Then fix it, yourself or with AI.
+2. **Review the AI fixes.** Each bug has proposed fixes, some subtly wrong. Run them in the sandbox and decide whether to accept or reject them.
+
+Want the concept behind a bug? `hints.md` has hints for the idea, not just the line. `review.json` holds the bug locations, explanations and AI fixes the Studio uses. Reading it is spoiling yourself, but it's your call.
 
 ## 3 · Explain back
 

@@ -1,0 +1,227 @@
+{
+  "about": "Where each failing eval points, why it fails, and AI fix suggestions to review. Location is free; understanding and verification are the skills. Edits are regex find/replace on the level's files.",
+  "bugs": [
+    {
+      "id": "merge-skip",
+      "file": "src/bpe.ts",
+      "fn": "mergePair",
+      "lines": ["i \\+= 1;"],
+      "firstLineOnly": true,
+      "tests": ["mergePair: replaces every occurrence", "mergePair: does not overlap matches ([5,5,5] → [X,5])", "train: learns merges in the right order on a tiny example", "train: compresses the corpus to under half its byte length", "round-trip: English", "insight: the same tokenizer costs Kurdish 3x+ more tokens per character"],
+      "why": "After a match, the loop moves forward by one instead of two, so the second element of the merged pair is read again and copied to the output. [1,2,3] with (1,2) becomes [256,2,3].",
+      "fix": "After pushing newId, skip both elements of the pair (advance i by 2).",
+      "edits": [{ "pattern": "(out\\.push\\(newId\\);\\n\\s*)i \\+= 1;", "replace": "$1i += 2;" }],
+      "suggestions": [
+        {
+          "id": "merge-skip-a",
+          "says": "The loop reads one element past the end of the array. Tighten the condition to `i < ids.length - 1` so it stops before the last element.",
+          "edits": [{ "pattern": "while \\(i < ids\\.length\\) \\{", "replace": "while (i < ids.length - 1) {" }],
+          "verdict": "reject",
+          "reason": "There is no out-of-bounds read: the inner check already guards it. This silently drops the last token of every sequence, and the real bug (advancing by 1 after a match) is still there."
+        },
+        {
+          "id": "merge-skip-b",
+          "says": "When a pair matches you consume two elements, but the code only advances by one. Change the increment in the match branch to `i += 2`.",
+          "edits": [{ "pattern": "(out\\.push\\(newId\\);\\n\\s*)i \\+= 1;", "replace": "$1i += 2;" }],
+          "verdict": "accept",
+          "reason": "Correct: a match consumes two inputs and produces one output."
+        }
+      ]
+    },
+    {
+      "id": "encode-order",
+      "file": "src/bpe.ts",
+      "fn": "encode",
+      "lines": ["merges\\.findIndex", "break;"],
+      "tests": ["encode: matches what training produced for the same text"],
+      "why": "encode merges the leftmost known pair, but training applied merges in the order they were learned. A pair learned later can win just by appearing earlier in the text, so encode produces different tokens than training did.",
+      "fix": "On each round, look at every adjacent pair, pick the one with the lowest rank, and merge that one.",
+      "edits": [
+        {
+          "pattern": "  let changed = true;\\n  while \\(changed\\) \\{\\n    changed = false;\\n    for \\(let i = 0; i < ids\\.length - 1; i\\+\\+\\) \\{\\n      const rank = merges\\.findIndex\\(\\(\\[a, b\\]\\) => a === ids\\[i\\] && b === ids\\[i \\+ 1\\]\\);\\n      if \\(rank !== -1\\) \\{\\n        ids = mergePair\\(ids, merges\\[rank\\], 256 \\+ rank\\);\\n        changed = true;\\n        break;\\n      \\}\\n    \\}\\n  \\}",
+          "replace": "  while (ids.length > 1) {\n    // Of all pairs present, merge the one learned earliest (lowest rank).\n    let best = -1;\n    for (let i = 0; i < ids.length - 1; i++) {\n      const rank = merges.findIndex(([a, b]) => a === ids[i] && b === ids[i + 1]);\n      if (rank !== -1 && (best === -1 || rank < best)) best = rank;\n    }\n    if (best === -1) break;\n    ids = mergePair(ids, merges[best], 256 + best);\n  }"
+        }
+      ],
+      "suggestions": [
+        {
+          "id": "encode-order-a",
+          "says": "BPE merges should be applied greedily from the end of the string, since later merges build on earlier ones. Scan right to left instead.",
+          "edits": [{ "pattern": "for \\(let i = 0; i < ids\\.length - 1; i\\+\\+\\) \\{\\n      const rank", "replace": "for (let i = ids.length - 2; i >= 0; i--) {\n      const rank" }],
+          "verdict": "reject",
+          "reason": "Scan direction is not the issue. Rightmost-first is just as wrong as leftmost-first: priority comes from merge rank, not position. Confident and plausible-sounding, but wrong."
+        },
+        {
+          "id": "encode-order-b",
+          "says": "The merge to apply should be the lowest-rank pair anywhere in the sequence, not the first one you find. Find the minimum rank across all pairs, merge it, and repeat until no pair has a rank.",
+          "edits": "same-as-fix",
+          "verdict": "accept",
+          "reason": "Correct: this matches how training applied merges."
+        }
+      ]
+    },
+    {
+      "id": "decode-utf8",
+      "file": "src/bpe.ts",
+      "fn": "decode",
+      "lines": ["String\\.fromCharCode"],
+      "tests": ["round-trip: Kurdish Sorani", "round-trip: emoji and accents"],
+      "why": "decode turns each byte into a character on its own. Non-ASCII characters like ژ or 🚀 are several UTF-8 bytes, so each byte becomes a wrong character (mojibake). ASCII happens to work because those characters are one byte each.",
+      "fix": "Collect all the bytes and decode them together as UTF-8.",
+      "edits": [{ "pattern": "return bytes\\.map\\(\\(b\\) => String\\.fromCharCode\\(b\\)\\)\\.join\\(\"\"\\);", "replace": "return new TextDecoder().decode(new Uint8Array(bytes));" }],
+      "suggestions": [
+        {
+          "id": "decode-utf8-a",
+          "says": "fromCharCode only handles UTF-16 code units. Use String.fromCodePoint, which supports the full Unicode range including emoji.",
+          "edits": [{ "pattern": "String\\.fromCharCode\\(b\\)", "replace": "String.fromCodePoint(b)" }],
+          "verdict": "reject",
+          "reason": "Still converts one byte at a time. The problem is decoding bytes individually, not which code-point function you use."
+        },
+        {
+          "id": "decode-utf8-b",
+          "says": "These are UTF-8 bytes, so decode them as UTF-8 in one go: `Buffer.from(bytes).toString(\"utf8\")`.",
+          "edits": [{ "pattern": "return bytes\\.map\\(\\(b\\) => String\\.fromCharCode\\(b\\)\\)\\.join\\(\"\"\\);", "replace": "return Buffer.from(bytes).toString(\"utf8\");" }],
+          "verdict": "accept",
+          "reason": "Correct. It's Node-only (TextDecoder also works in browsers), but it decodes the bytes together, which is what matters."
+        }
+      ]
+    },
+    {
+      "id": "per-million",
+      "file": "src/cost.ts",
+      "fn": "requestCost",
+      "lines": ["/ 1_000;"],
+      "tests": ["requestCost: prices are per MILLION tokens", "requestCost: cached tokens are part of inputTokens, not extra"],
+      "why": "Prices are per million tokens, but the code divides by 1,000, so every cost comes out 1,000 times too high.",
+      "fix": "Divide by 1,000,000 in all three lines.",
+      "edits": [{ "pattern": "/ 1_000;", "flags": "g", "replace": "/ 1_000_000;" }],
+      "suggestions": [
+        {
+          "id": "per-million-a",
+          "says": "Input and output prices are per million tokens. Update those two divisions to 1_000_000.",
+          "edits": [
+            { "pattern": "(const input = .*?)/ 1_000;", "replace": "$1/ 1_000_000;" },
+            { "pattern": "(const output = .*?)/ 1_000;", "replace": "$1/ 1_000_000;" }
+          ],
+          "verdict": "reject",
+          "reason": "It fixes the test you're looking at (no cached tokens) but misses the cached line, which is still 1,000x too high. Check every place the same mistake could live."
+        },
+        {
+          "id": "per-million-b",
+          "says": "All three rates are per million tokens. Change every `/ 1_000` to `/ 1_000_000`.",
+          "edits": "same-as-fix",
+          "verdict": "accept",
+          "reason": "Correct: the unit applies to all three prices."
+        }
+      ]
+    },
+    {
+      "id": "cached-double",
+      "file": "src/cost.ts",
+      "fn": "requestCost",
+      "lines": ["const input = "],
+      "tests": ["requestCost: cached tokens are part of inputTokens, not extra", "conversationCost: caching cuts a 20-turn chat's cost by more than 40%"],
+      "why": "inputTokens already includes the cached tokens. The code bills all of inputTokens at the full rate, then bills the cached ones again at the cached rate, so cached tokens are paid for twice.",
+      "fix": "Bill only the uncached part (inputTokens minus cachedInputTokens) at the full input rate.",
+      "edits": [{ "pattern": "\\(inputTokens \\* pricing\\.inputPerMTok\\)", "replace": "((inputTokens - cachedInputTokens) * pricing.inputPerMTok)" }],
+      "suggestions": [
+        {
+          "id": "cached-double-a",
+          "says": "Cached tokens are served from cache, so they shouldn't be billed at all. Set the cached cost to 0.",
+          "edits": [{ "pattern": "const cached = .*;", "replace": "const cached = 0; // cache hits are free" }],
+          "verdict": "reject",
+          "reason": "Cache reads are cheaper, not free. And the double-billing is in the input line, which still charges cached tokens at the full rate."
+        },
+        {
+          "id": "cached-double-b",
+          "says": "inputTokens includes the cached tokens, so subtract cachedInputTokens before applying the full input price.",
+          "edits": "same-as-fix",
+          "verdict": "accept",
+          "reason": "Correct: each token is billed once, at the right rate."
+        }
+      ]
+    },
+    {
+      "id": "cached-validate",
+      "file": "src/cost.ts",
+      "fn": "requestCost",
+      "lines": ["n < 0"],
+      "tests": ["requestCost: rejects more cached tokens than input tokens"],
+      "why": "Nothing checks that cachedInputTokens fits inside inputTokens. Bad usage data silently produces a negative uncached count and a wrong bill.",
+      "fix": "Throw when cachedInputTokens is greater than inputTokens.",
+      "edits": [{ "pattern": "(throw new Error\\(\"Token counts cannot be negative\"\\);\\n  \\})", "replace": "$1\n  if (cachedInputTokens > inputTokens) {\n    throw new Error(\"cachedInputTokens cannot exceed inputTokens\");\n  }" }],
+      "suggestions": [
+        {
+          "id": "cached-validate-a",
+          "says": "Add a guard so cached tokens are always fewer than input tokens: `if (cachedInputTokens >= inputTokens) throw ...`",
+          "edits": [{ "pattern": "(throw new Error\\(\"Token counts cannot be negative\"\\);\\n  \\})", "replace": "$1\n  if (cachedInputTokens >= inputTokens) {\n    throw new Error(\"cachedInputTokens must be less than inputTokens\");\n  }" }],
+          "verdict": "reject",
+          "reason": "It fixes the test you were looking at and breaks another: `>=` rejects a request with 0 input and 0 cached tokens, and any fully cached request, both of which are valid. Always check what else a fix touches."
+        },
+        {
+          "id": "cached-validate-b",
+          "says": "Cached tokens are a subset of input tokens. Throw if cachedInputTokens is greater than inputTokens.",
+          "edits": "same-as-fix",
+          "verdict": "accept",
+          "reason": "Correct: equal is allowed (fully cached), greater is impossible."
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "file": "src/cost.ts",
+      "fn": "conversationCost",
+      "lines": ["const inputTokens = "],
+      "tests": ["conversationCost: every turn resends the whole history", "conversationCost: total input tokens for 10 turns", "conversationCost: doubling the turns MORE than doubles the cost", "conversationCost: caching cuts a 20-turn chat's cost by more than 40%"],
+      "why": "Each turn only counts the system prompt and the new message. A chat API is stateless, so every turn resends the whole history: all earlier user messages and assistant replies.",
+      "fix": "Add (turn − 1) × (user tokens + assistant tokens) to each turn's input.",
+      "edits": [{ "pattern": "const inputTokens = shape\\.systemTokens \\+ shape\\.userTokensPerTurn;", "replace": "const history = (turn - 1) * (shape.userTokensPerTurn + shape.assistantTokensPerTurn);\n    const inputTokens = shape.systemTokens + history + shape.userTokensPerTurn;" }],
+      "suggestions": [
+        {
+          "id": "history-a",
+          "says": "Each turn needs to include the previous messages. Add `(turn - 1) * shape.userTokensPerTurn` to inputTokens.",
+          "edits": [{ "pattern": "const inputTokens = shape\\.systemTokens \\+ shape\\.userTokensPerTurn;", "replace": "const history = (turn - 1) * shape.userTokensPerTurn;\n    const inputTokens = shape.systemTokens + history + shape.userTokensPerTurn;" }],
+          "verdict": "reject",
+          "reason": "It forgets the assistant's replies, which are usually the bigger part of the history. The cost still grows quadratically, just more slowly than it really does."
+        },
+        {
+          "id": "history-b",
+          "says": "History is every earlier user message and every earlier assistant reply. Add `(turn - 1) * (user + assistant)` tokens to each turn.",
+          "edits": "same-as-fix",
+          "verdict": "accept",
+          "reason": "Correct."
+        }
+      ]
+    },
+    {
+      "id": "cache-prefix",
+      "file": "src/cost.ts",
+      "fn": "conversationCost",
+      "lines": ["const cachedInputTokens = "],
+      "tests": ["conversationCost: with caching, everything but the new message is a cache hit", "conversationCost: caching cuts a 20-turn chat's cost by more than 40%"],
+      "why": "With caching on, only the system prompt counts as cached. But everything sent in an earlier turn (system prompt + history) is an identical prefix, so all of it is a cache hit. Only the new user message is uncached.",
+      "fix": "From turn 2 on, cached = everything except the new user message. Turn 1 has nothing cached.",
+      "edits": [{ "pattern": "const cachedInputTokens = shape\\.promptCaching && turn > 1 \\? shape\\.systemTokens : 0;", "replace": "const cachedInputTokens = shape.promptCaching && turn > 1 ? inputTokens - shape.userTokensPerTurn : 0;" }],
+      "suggestions": [
+        {
+          "id": "cache-prefix-a",
+          "says": "With prompt caching, everything except the new user message is a cache hit. Set cached to `inputTokens - userTokensPerTurn` whenever caching is on.",
+          "edits": [{ "pattern": "const cachedInputTokens = shape\\.promptCaching && turn > 1 \\? shape\\.systemTokens : 0;", "replace": "const cachedInputTokens = shape.promptCaching ? inputTokens - shape.userTokensPerTurn : 0;" }],
+          "verdict": "reject",
+          "reason": "Almost right, but it drops the `turn > 1` condition: on turn 1 nothing has been sent before, so there is nothing in the cache to hit."
+        },
+        {
+          "id": "cache-prefix-b",
+          "says": "Everything sent before is an identical prefix. From turn 2, cached = inputTokens - the new user message; turn 1 stays 0.",
+          "edits": "same-as-fix",
+          "verdict": "accept",
+          "reason": "Correct."
+        }
+      ]
+    },
+    { "id": "drill-cost", "file": "drill/analyze.ts", "fn": "costByDay", "lines": ["Not implemented"], "todo": true, "tests": ["costByDay: matches the invoice", "traffic growth alone does not explain the spike"] },
+    { "id": "drill-requests", "file": "drill/analyze.ts", "fn": "requestsByDay", "lines": ["Not implemented"], "todo": true, "tests": ["requestsByDay: counts requests per day", "traffic growth alone does not explain the spike"] },
+    { "id": "drill-hit-rate", "file": "drill/analyze.ts", "fn": "cacheHitRateByHour", "lines": ["Not implemented"], "todo": true, "tests": ["cacheHitRateByHour: one entry per hour, sorted, between 0 and 1"] },
+    { "id": "drill-regression", "file": "drill/analyze.ts", "fn": "findRegressionStart", "lines": ["Not implemented"], "todo": true, "tests": ["findRegressionStart: pinpoints the hour things broke", "findRegressionStart: returns null when nothing regresses"] },
+    { "id": "drill-variants", "file": "drill/analyze.ts", "fn": "systemPromptVariantsByHour", "lines": ["Not implemented"], "todo": true, "tests": ["systemPromptVariantsByHour: shows the evidence"] }
+  ]
+}
